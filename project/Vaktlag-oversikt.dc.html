@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #16202b; background: #e7eaec; -webkit-font-smoothing: antialiased; }
+  a { color: #1f6b57; }
+  a:hover { color: #14564a; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #c3ccd2; border-radius: 8px; border: 2px solid #e7eaec; }
+  ::-webkit-scrollbar-thumb:hover { background: #a7b3bb; }
+  @keyframes vk-pop { from { transform: scale(.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes vk-toast { from { transform: translate(-50%, 12px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+</style>
+</helmet>
+<div style="display:flex; flex-direction:column; height:100vh; min-height:100vh; background:#e7eaec;">
+
+  <!-- ===== HEADER ===== -->
+  <header style="flex:0 0 auto; display:flex; align-items:center; gap:14px; padding:11px 18px; background:#122019; color:#f3f7f5; border-bottom:3px solid #2f8a6b;">
+    <div style="display:flex; align-items:baseline; gap:11px; min-width:0;">
+      <div style="width:12px; height:12px; border-radius:3px; background:#2f8a6b; flex:0 0 auto;"></div>
+      <div style="min-width:0;">
+        <div style="font-size:15px; font-weight:700; letter-spacing:.2px; white-space:nowrap;">Vaktlag på huset</div>
+        <div style="font-size:10.5px; color:#9bb3a8; font-family:'IBM Plex Mono',monospace; white-space:nowrap;">kompetanse · oppgaver · sårbarhet</div>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:2px; background:#0b1712; padding:3px; border-radius:9px;">
+      <button onClick="{{ setTavle }}" style="{{ tabTavleStyle }}">Tavle</button>
+      <button onClick="{{ setTid }}" style="{{ tabTidStyle }}">Tidslinje</button>
+      <button onClick="{{ setCmp }}" style="{{ tabCmpStyle }}">Sammenlign</button>
+      <button onClick="{{ setOpgL }}" style="{{ tabOpgLStyle }}">Oppgavebibliotek</button>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:2px; border:1px solid #2f8a6b; border-radius:10px; padding:4px 6px 5px; background:#0b1712;">
+      <div style="font-size:8.5px; font-weight:700; letter-spacing:.8px; color:#7fa593; text-align:center;">DAG</div>
+      <div style="display:flex; align-items:center; gap:3px;">
+        <sc-for list="{{ dayTabs }}" as="d" hint-placeholder-count="2">
+          <span style="display:flex; align-items:center;">
+            <button onClick="{{ d.onClick }}" onDoubleClick="{{ d.onRename }}" title="{{ d.tabTitle }}" style="{{ d.style }}">{{ d.name }}</button>
+            <sc-if value="{{ d.showEdit }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ d.onRename }}" title="Endre navn på dagtypen" style="border:0; background:transparent; color:#bfe6d5; cursor:pointer; font-size:11px; padding:0 2px;">✎</button>
+            </sc-if>
+            <sc-if value="{{ d.showRemove }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ d.onRemove }}" title="Fjern dagtype" style="border:0; background:transparent; color:#e2a3a1; cursor:pointer; font-size:12px; padding:0 2px;">×</button>
+            </sc-if>
+          </span>
+        </sc-for>
+        <button onClick="{{ addDayType }}" title="Legg til dagtype (kopierer aktiv dag)" style="width:22px; height:22px; border-radius:6px; border:1px dashed #2c4239; background:transparent; color:#8ba69a; font-size:13px; cursor:pointer;">+</button>
+      </div>
+      <label title="PÅ: hver dagtype har sine egne vaktlag (velg dager på hvert kort). AV: alle vaktlag finnes på alle dagtyper." style="display:flex; align-items:center; justify-content:center; gap:4px; font-size:9px; color:#8ba69a; cursor:pointer; padding-top:1px;">
+        <input type="checkbox" checked="{{ splitOn }}" onChange="{{ toggleSplit }}" style="width:11px; height:11px; margin:0;"> egne vaktlag pr. dag
+      </label>
+    </div>
+
+    <div style="display:flex; gap:5px;">
+      <button onClick="{{ undo }}" title="Angre" style="{{ undoStyle }}">↶</button>
+      <button onClick="{{ redo }}" title="Gjenta" style="{{ redoStyle }}">↷</button>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button onClick="{{ toggleLib }}" title="Vis/skjul oppgavebibliotek" style="{{ libBtnStyle }}">☰ Oppgaver</button>
+      <button onClick="{{ toggleVuln }}" title="Vis/skjul sårbarhet" style="{{ vulnBtnStyle }}">⚠ Sårbarhet</button>
+    </div>
+
+    <div style="flex:1 1 auto;"></div>
+
+    <div style="display:flex; align-items:center; gap:7px;">
+      <span style="font-size:10.5px; color:#9bb3a8; font-family:'IBM Plex Mono',monospace;">SCENARIO</span>
+      <input value="{{ nameInput }}" onInput="{{ onNameInput }}" placeholder="Navngi…" style="width:130px; padding:7px 10px; border-radius:7px; border:1px solid #2c4239; background:#0b1712; color:#f3f7f5; font-family:'IBM Plex Sans',sans-serif; font-size:12px;">
+      <button onClick="{{ saveScenario }}" style="padding:7px 12px; border-radius:7px; border:0; background:#2f8a6b; color:#fff; font-weight:600; font-size:12px; cursor:pointer;">Lagre</button>
+      <select value="{{ selName }}" onChange="{{ onSelScenario }}" style="padding:7px 8px; border-radius:7px; border:1px solid #2c4239; background:#0b1712; color:#f3f7f5; font-size:12px; max-width:120px;">
+        <option value="">Hent…</option>
+        <sc-for list="{{ scenarioNames }}" as="sn" hint-placeholder-count="0">
+          <option value="{{ sn }}">{{ sn }}</option>
+        </sc-for>
+      </select>
+      <button onClick="{{ deleteScenario }}" title="Slett valgt" style="padding:7px 9px; border-radius:7px; border:1px solid #57302f; background:transparent; color:#e2a3a1; font-size:12px; cursor:pointer;">Slett</button>
+      <button onClick="{{ resetDefaults }}" title="Nullstill til standard" style="padding:7px 9px; border-radius:7px; border:1px solid #2c4239; background:transparent; color:#9bb3a8; font-size:12px; cursor:pointer;">Nullstill</button>
+    </div>
+  </header>
+
+  <!-- ===== BODY ===== -->
+  <div style="{{ bodyGridStyle }}">
+
+    <!-- LEFT: task library -->
+    <sc-if value="{{ showLib }}" hint-placeholder-val="{{ true }}">
+      <aside style="border-right:1px solid #d3dade; background:#f3f5f6; display:flex; flex-direction:column; min-height:0;">
+        <div style="padding:14px 16px 10px; border-bottom:1px solid #e0e5e8;">
+          <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#4a5b66;">Oppgavebibliotek</div>
+          <div style="font-size:11px; color:#7c8a93; margin-top:3px; line-height:1.4;">Dra en oppgave inn på en vaktlinje. <span style="color:#b23b3b; font-weight:600;">●</span> kritisk · <span style="color:#8a6a2e; font-weight:600;">≥1</span> regel/krav.</div>
+          <input value="{{ search }}" onInput="{{ onSearch }}" placeholder="Søk oppgave…" style="margin-top:9px; width:100%; padding:7px 10px; border-radius:7px; border:1px solid #ccd4d8; background:#fff; font-family:'IBM Plex Sans',sans-serif; font-size:12px;">
+        </div>
+        <div style="flex:1 1 auto; overflow-y:auto; padding:8px 12px 16px;">
+          <sc-for list="{{ libraryCats }}" as="cat" hint-placeholder-count="5">
+            <div style="margin-top:12px;">
+              <div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.7px; color:#8a97a0; padding:0 2px 6px;">{{ cat.name }}</div>
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <sc-for list="{{ cat.tasks }}" as="task" hint-placeholder-count="3">
+                  <div style="{{ task.chipStyle }}">
+                    <span draggable="true" onDragStart="{{ task.onDragStart }}" title="Dra til en vaktlinje" style="display:flex; align-items:center; gap:8px; flex:1 1 auto; cursor:grab; min-width:0;">
+                      <span style="{{ task.dotStyle }}"></span>
+                      <span style="flex:1 1 auto; min-width:0;">{{ task.label }}</span>
+                    </span>
+                    <span style="{{ task.countStyle }}" title="Antall vaktlinjer med oppgaven">{{ task.countLabel }}</span>
+                    <button onClick="{{ task.onRule }}" title="Krav: minst N til stede hver time (klikk for å endre)" style="{{ task.ruleStyle }}">{{ task.ruleLabel }}</button>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+          <div style="margin-top:18px; padding-top:14px; border-top:1px dashed #ccd4d8;">
+            <div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.7px; color:#8a97a0; padding-bottom:7px;">Egen oppgave</div>
+            <input value="{{ customLabel }}" onInput="{{ onCustomLabel }}" placeholder="Beskriv oppgave…" style="width:100%; padding:7px 10px; border-radius:7px; border:1px solid #ccd4d8; background:#fff; font-size:12px;">
+            <div style="display:flex; align-items:center; gap:8px; margin:8px 0;">
+              <span style="font-size:11px; color:#7c8a93;">Kategori</span>
+              <select value="{{ customCat }}" onChange="{{ onCustomCat }}" style="flex:1 1 auto; font-size:11.5px; padding:5px 7px; border-radius:6px; border:1px solid #ccd4d8; background:#fff;">
+                <sc-for list="{{ catNames }}" as="cn" hint-placeholder-count="5">
+                  <option value="{{ cn }}">{{ cn }}</option>
+                </sc-for>
+              </select>
+            </div>
+            <label style="display:flex; align-items:center; gap:7px; margin:0 2px 8px; font-size:12px; color:#4a5b66; cursor:pointer;">
+              <input type="checkbox" checked="{{ customCrit }}" onChange="{{ onCustomCrit }}"> Kritisk oppgave
+            </label>
+            <button onClick="{{ addCustomTask }}" style="width:100%; padding:8px; border-radius:7px; border:1px dashed #9fb0b8; background:#fff; color:#3a4a54; font-weight:600; font-size:12px; cursor:pointer;">+ Legg til i bibliotek</button>
+          </div>
+        </div>
+      </aside>
+    </sc-if>
+
+    <!-- CENTER -->
+    <main style="min-height:0; overflow:auto; position:relative;">
+
+      <!-- ===== TAVLE ===== -->
+      <sc-if value="{{ isTavle }}" hint-placeholder-val="{{ true }}">
+        <div style="padding:14px 18px 40px;">
+          <!-- toolbar -->
+          <div style="display:flex; align-items:center; gap:14px; margin-bottom:12px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:7px;">
+              <span style="font-size:11px; color:#7c8a93; font-weight:600;">Grupper etter</span>
+              <div style="display:flex; gap:2px; background:#dde3e6; padding:2px; border-radius:7px;">
+                <button onClick="{{ groupByGruppe }}" style="{{ gbGruppeStyle }}">Gruppe</button>
+                <button onClick="{{ groupByKomp }}" style="{{ gbKompStyle }}">Kompetanse</button>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:7px;">
+              <span style="font-size:11px; color:#7c8a93; font-weight:600;">Vis</span>
+              <select value="{{ compFilter }}" onChange="{{ onCompFilter }}" style="font-size:12px; padding:6px 8px; border-radius:7px; border:1px solid #cdd6db; background:#fff;">
+                <option value="alle">Alle</option>
+                <option value="OL">Kun overleger</option>
+                <option value="LiS23">Kun LiS2/3</option>
+                <option value="LiS1">Kun LiS1</option>
+                <option value="AKS">Kun AKS</option>
+                <option value="SPL">Kun sykepleiere</option>
+                <option value="HSEK">Kun helsesekretærer</option>
+                <option value="HFA">Kun helsefagarbeidere</option>
+                <option value="ANDRE">Annet helsepersonell (alle)</option>
+              </select>
+            </div>
+            <div style="flex:1 1 auto;"></div>
+            <sc-if value="{{ showGroupAdd }}" hint-placeholder-val="{{ true }}">
+              <button onClick="{{ addGroup }}" style="padding:8px 13px; border-radius:8px; border:1px solid #b7c0c6; background:#fff; color:#4a5b66; font-weight:600; font-size:12px; cursor:pointer;">+ Ny gruppe</button>
+            </sc-if>
+          </div>
+
+          <!-- KPI strip -->
+          <sc-if value="{{ showKpi }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+            <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="4">
+              <div style="{{ k.style }}">
+                <div style="font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0; font-weight:700;">{{ k.label }}</div>
+                <div style="font-size:19px; font-weight:700; color:#1c2b23; margin-top:2px;">{{ k.value }}</div>
+                <div style="font-size:10.5px; color:#7c8a93; margin-top:1px;">{{ k.sub }}</div>
+              </div>
+            </sc-for>
+          </div>
+          </sc-if>
+
+          <sc-if value="{{ showLegend }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex; align-items:center; gap:14px; margin-bottom:14px; font-size:11px; color:#6a7883; flex-wrap:wrap;">
+            <span style="display:flex; align-items:center; gap:6px;"><span style="width:20px; height:11px; border-radius:2px; background:#2f8a6b;"></span> til stede</span>
+            <span style="display:flex; align-items:center; gap:6px;"><span style="width:20px; height:11px; border-radius:2px; background:repeating-linear-gradient(45deg,#2f8a6b,#2f8a6b 3px,#dfeee7 3px,#dfeee7 6px);"></span> hjemmevakt</span>
+            <span style="display:flex; align-items:center; gap:6px;"><span style="width:20px; height:11px; border-radius:2px; background:#e6ebe9;"></span> ikke dekket</span>
+            <span style="color:#9aa6ad;">— klikk i dekningsbåndet for å veksle</span>
+          </div>
+          </sc-if>
+
+          <sc-for list="{{ boardGroups }}" as="grp" hint-placeholder-count="3">
+            <div style="{{ grp.sectionStyle }}">
+              <div style="display:flex; align-items:center; gap:9px; margin:0 2px 9px;">
+                <span style="{{ grp.dotStyle }}"></span>
+                <sc-if value="{{ grp.editable }}" hint-placeholder-val="{{ true }}">
+                  <input value="{{ grp.name }}" onInput="{{ grp.onRename }}" style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#3a4a54; border:0; background:transparent; padding:2px 0; width:220px;">
+                </sc-if>
+                <sc-if value="{{ grp.readonly }}" hint-placeholder-val="{{ false }}">
+                  <span style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#3a4a54;">{{ grp.name }}</span>
+                </sc-if>
+                <span style="font-size:11px; color:#9aa6ad; font-family:'IBM Plex Mono',monospace;">{{ grp.countLabel }}</span>
+                <div style="flex:1 1 auto;"></div>
+                <sc-if value="{{ grp.editable }}" hint-placeholder-val="{{ true }}">
+                  <button onClick="{{ grp.onAddLine }}" style="padding:4px 10px; border-radius:6px; border:1px solid #cdd6db; background:#fff; color:#5b6b78; font-size:11px; cursor:pointer;">+ linje</button>
+                  <button onClick="{{ grp.onDelete }}" title="Slett gruppen «{{ grp.name }}» (vaktlinjene flyttes til første gruppe)" style="padding:4px 9px; border-radius:6px; border:1px solid #e2c4c3; background:#fff; color:#b23b3b; font-size:10.5px; font-weight:600; cursor:pointer;">× gruppe</button>
+                </sc-if>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <sc-for list="{{ grp.lines }}" as="line" hint-placeholder-count="3">
+                  <div onDrop="{{ line.onDrop }}" onDragOver="{{ dragOver }}" style="{{ line.cardStyle }}">
+                    <div style="flex:0 0 264px; padding-right:14px; border-right:1px solid #e6eaed;">
+                      <button onClick="{{ line.remove }}" title="Fjern vaktlinjen «{{ line.name }}»" style="position:absolute; top:8px; right:8px; display:flex; align-items:center; gap:4px; padding:3px 8px; border-radius:6px; border:1px solid #e2c4c3; background:#fbeeee; color:#b23b3b; font-size:10.5px; font-weight:600; line-height:1; cursor:pointer;">× vaktlinje</button>
+                      <div style="display:flex; align-items:center; gap:8px;">
+                        <input value="{{ line.name }}" onInput="{{ line.onName }}" style="flex:1 1 auto; min-width:0; font-weight:700; font-size:14px; color:#16202b; border:0; background:transparent; padding:2px 0;">
+                      </div>
+                      <div style="display:flex; align-items:center; gap:6px; margin-top:5px;">
+                        <select value="{{ line.group }}" onChange="{{ line.onGroup }}" style="font-size:10.5px; color:#5b6b78; border:1px solid #dbe1e5; border-radius:5px; padding:2px 4px; background:#f7f9fa; max-width:160px;">
+                          <sc-for list="{{ groupOptions }}" as="go" hint-placeholder-count="3">
+                            <option value="{{ go }}">{{ go }}</option>
+                          </sc-for>
+                        </select>
+                        <span style="{{ line.typeStyle }}">{{ line.typeLabel }}</span>
+                      </div>
+                      <sc-if value="{{ splitOn }}" hint-placeholder-val="{{ false }}">
+                        <div style="display:flex; gap:4px; margin-top:6px; align-items:center;">
+                          <span style="font-size:9px; font-weight:700; letter-spacing:.4px; color:#8a97a0;">DAGER</span>
+                          <sc-for list="{{ line.dayChips }}" as="dch" hint-placeholder-count="2">
+                            <button onClick="{{ dch.toggle }}" title="{{ dch.title }}" style="{{ dch.style }}">{{ dch.label }}</button>
+                          </sc-for>
+                        </div>
+                      </sc-if>
+
+                      <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:9px;">
+                        <sc-for list="{{ line.levels }}" as="lv" hint-placeholder-count="1">
+                          <span style="display:inline-flex; align-items:center; gap:5px; padding:2px 5px 2px 2px; border-radius:20px; border:1px solid #dbe1e5; background:#fff;">
+                            <select value="{{ lv.lvl }}" onChange="{{ lv.onSet }}" title="Velg personellkategori / nivå" style="{{ lv.selStyle }}">
+                              <sc-for list="{{ levelOpts }}" as="lo" hint-placeholder-count="3">
+                                <option value="{{ lo.key }}">{{ lo.label }}</option>
+                              </sc-for>
+                            </select>
+                            <input value="{{ lv.fag }}" onInput="{{ lv.onFag }}" placeholder="fagområde / erfaring" style="border:0; background:transparent; font-size:11px; color:#3a4a54; width:112px; padding:0;">
+                            <button onClick="{{ lv.remove }}" title="Fjern" style="border:0; background:transparent; color:#9aa6ad; opacity:.85; cursor:pointer; font-size:12px; padding:0 1px;">×</button>
+                          </span>
+                        </sc-for>
+                        <button onClick="{{ line.addLevel }}" title="Legg til kompetanse" style="border:1px dashed #b4c0c7; background:transparent; color:#6a7883; border-radius:20px; padding:3px 9px; font-size:11px; cursor:pointer;">+ kompetanse</button>
+                      </div>
+
+                      <div style="margin-top:11px;">
+                        <div style="display:flex; gap:1px; height:15px; border-radius:3px; overflow:hidden;">
+                          <sc-for list="{{ line.cells }}" as="c" hint-placeholder-count="24">
+                            <div onClick="{{ c.cycle }}" title="{{ c.title }}" style="{{ c.miniStyle }}"></div>
+                          </sc-for>
+                        </div>
+                        <div style="display:flex; align-items:flex-start; gap:8px; margin-top:5px;">
+                          <div style="flex:1 1 auto; font-size:10px; color:#8a97a0; font-family:'IBM Plex Mono',monospace; line-height:1.4;">{{ line.coverageText }}</div>
+                          <div title="{{ line.hoursTitle }}" style="flex:0 0 auto; display:flex; align-items:baseline; gap:3px; padding:2px 7px; border-radius:6px; background:#eef4f1; border:1px solid #d8e6df;">
+                            <span style="font-size:11.5px; font-weight:700; color:#1f6b57; line-height:1; font-family:'IBM Plex Mono',monospace;">{{ line.hoursTotal }}</span>
+                            <span style="font-size:8px; color:#7c8a93;">t</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style="flex:1 1 auto; min-width:0; padding-left:14px; display:flex; flex-direction:column;">
+                      <div style="display:flex; align-items:center; gap:8px; margin-bottom:7px;">
+                        <span style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#8a97a0;">Oppgaver · {{ activeDayLabel }}</span>
+                        <sc-for list="{{ line.badges }}" as="b" hint-placeholder-count="0">
+                          <span style="{{ b.style }}">{{ b.label }}</span>
+                        </sc-for>
+                      </div>
+                      <div style="{{ line.dropStyle }}">
+                        <sc-if value="{{ line.hasTasks }}" hint-placeholder-val="{{ true }}">
+                          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                            <sc-for list="{{ line.tasks }}" as="t" hint-placeholder-count="3">
+                              <span draggable="true" onDragStart="{{ t.onDragStart }}" style="{{ t.style }}">
+                                <span style="{{ t.dotStyle }}"></span>{{ t.label }}
+                                <button onClick="{{ t.remove }}" style="margin-left:2px; border:0; background:transparent; color:inherit; opacity:.55; cursor:pointer; font-size:12px; padding:0;">×</button>
+                              </span>
+                            </sc-for>
+                          </div>
+                        </sc-if>
+                        <sc-if value="{{ line.noTasks }}" hint-placeholder-val="{{ false }}">
+                          <div style="color:#a4b0b7; font-size:12px; font-style:italic; padding:6px 2px;">Slipp oppgaver her ({{ activeDayLabel }})…</div>
+                        </sc-if>
+                      </div>
+                    </div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- ===== TIDSLINJE ===== -->
+      <sc-if value="{{ isTid }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:14px 18px 40px; min-width:1020px;">
+          <div style="display:flex; align-items:center; gap:14px; margin-bottom:12px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:7px;">
+              <span style="font-size:11px; color:#7c8a93; font-weight:600;">Visning</span>
+              <div style="display:flex; gap:2px; background:#dde3e6; padding:2px; border-radius:7px;">
+                <button onClick="{{ tlLinjer }}" style="{{ tlLinjerStyle }}">Vaktlinjer</button>
+                <button onClick="{{ tlOppgaver }}" style="{{ tlOppgaverStyle }}">Oppgaver</button>
+              </div>
+            </div>
+            <sc-if value="{{ isTlLinjer }}" hint-placeholder-val="{{ true }}">
+              <div style="display:flex; align-items:center; gap:7px;">
+                <span style="font-size:11px; color:#7c8a93; font-weight:600;">Grupper</span>
+                <div style="display:flex; gap:2px; background:#dde3e6; padding:2px; border-radius:7px;">
+                  <button onClick="{{ groupByGruppe }}" style="{{ gbGruppeStyle }}">Gruppe</button>
+                  <button onClick="{{ groupByKomp }}" style="{{ gbKompStyle }}">Kompetanse</button>
+                </div>
+              </div>
+            </sc-if>
+            <div style="flex:1 1 auto;"></div>
+            <div style="font-size:12px; color:#8a97a0;">{{ tlHint }}</div>
+          </div>
+
+          <div style="background:#fff; border:1px solid #d8dee2; border-radius:12px; overflow:hidden;">
+            <div style="display:grid; grid-template-columns:238px repeat(24, 1fr); border-bottom:2px solid #e2e7ea; background:#f7f9fa;">
+              <div style="padding:8px 12px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#8a97a0;">{{ tlCorner }}</div>
+              <sc-for list="{{ hourHeaders }}" as="h" hint-placeholder-count="24">
+                <div style="{{ h.style }}">{{ h.label }}</div>
+              </sc-for>
+            </div>
+
+            <!-- Vaktlinjer mode -->
+            <sc-if value="{{ isTlLinjer }}" hint-placeholder-val="{{ true }}">
+              <sc-for list="{{ tlGroups }}" as="grp" hint-placeholder-count="3">
+                <div style="{{ grp.headerStyle }}">
+                  <span style="{{ grp.dotStyle }}"></span>{{ grp.name }} <span style="opacity:.6; font-weight:500;">· {{ grp.countLabel }}</span>
+                </div>
+                <sc-for list="{{ grp.lines }}" as="line" hint-placeholder-count="3">
+                  <div style="{{ line.rowStyle }}">
+                    <div onDrop="{{ line.onDrop }}" onDragOver="{{ dragOver }}" style="padding:6px 10px; border-right:1px solid #e6eaed; min-width:0;">
+                      <div style="display:flex; align-items:center; gap:6px;">
+                        <span style="font-weight:600; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ line.name }}</span>
+                        <sc-if value="{{ line.hasVuln }}" hint-placeholder-val="{{ false }}">
+                          <span title="{{ line.vulnTitle }}" style="flex:0 0 auto; color:#b23b3b; font-size:12px;">▲</span>
+                        </sc-if>
+                      </div>
+                      <div style="display:flex; flex-wrap:wrap; gap:3px; margin-top:4px;">
+                        <sc-for list="{{ line.levels }}" as="lv" hint-placeholder-count="1">
+                          <span style="{{ lv.smallStyle }}">{{ lv.label }}</span>
+                        </sc-for>
+                      </div>
+                      <sc-if value="{{ line.hasTasks }}" hint-placeholder-val="{{ false }}">
+                        <div style="font-size:10px; color:#7c8a93; margin-top:4px; line-height:1.4; font-family:'IBM Plex Mono',monospace;">{{ line.taskSummary }}</div>
+                      </sc-if>
+                    </div>
+                    <sc-for list="{{ line.cells }}" as="c" hint-placeholder-count="24">
+                      <div onClick="{{ c.cycle }}" title="{{ c.title }}" style="{{ c.cellStyle }}"></div>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </sc-for>
+
+              <div style="display:grid; grid-template-columns:238px repeat(24, 1fr); border-top:2px solid #e2e7ea; background:#f2f5f6;">
+                <div style="padding:7px 12px; font-size:11px; font-weight:700; color:#3a4a54;">Leger til stede</div>
+                <sc-for list="{{ totalsPresent }}" as="t" hint-placeholder-count="24">
+                  <div title="{{ t.title }}" style="{{ t.style }}">{{ t.count }}</div>
+                </sc-for>
+              </div>
+              <div style="display:grid; grid-template-columns:238px repeat(24, 1fr); border-top:1px solid #e2e7ea; background:#faf6f0;">
+                <div style="padding:7px 12px; font-size:11px; font-weight:600; color:#8a6a2e;">På hjemmevakt</div>
+                <sc-for list="{{ totalsHome }}" as="t" hint-placeholder-count="24">
+                  <div title="{{ t.title }}" style="{{ t.style }}">{{ t.count }}</div>
+                </sc-for>
+              </div>
+              <div style="display:grid; grid-template-columns:238px repeat(24, 1fr); border-top:1px solid #e2e7ea; background:#f4f8fb;">
+                <div style="padding:4px 8px; display:flex; align-items:center;">
+                  <select value="{{ tlSum }}" onChange="{{ onTlSum }}" title="Velg hvilken yrkesgruppe som summeres i denne raden" style="width:100%; font-size:11px; font-weight:600; color:#2c5f92; border:1px solid #cfdde9; border-radius:6px; padding:3px 5px; background:#fff;">
+                    <sc-for list="{{ tlSumOptions }}" as="so" hint-placeholder-count="4"><option value="{{ so.key }}">{{ so.label }}</option></sc-for>
+                  </select>
+                </div>
+                <sc-for list="{{ totalsExtra }}" as="t" hint-placeholder-count="24">
+                  <div title="{{ t.title }}" style="{{ t.style }}">{{ t.count }}</div>
+                </sc-for>
+              </div>
+            </sc-if>
+
+            <!-- Oppgaver mode -->
+            <sc-if value="{{ isTlOppgaver }}" hint-placeholder-val="{{ false }}">
+              <sc-for list="{{ taskRows }}" as="grp" hint-placeholder-count="4">
+                <div style="{{ grp.headerStyle }}">{{ grp.name }}</div>
+                <sc-for list="{{ grp.rows }}" as="row" hint-placeholder-count="3">
+                  <div style="{{ row.rowStyle }}">
+                    <div style="padding:6px 10px; border-right:1px solid #e6eaed; min-width:0; display:flex; align-items:center; gap:6px;">
+                      <span style="{{ row.dotStyle }}"></span>
+                      <span style="font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ row.label }}</span>
+                      <sc-if value="{{ row.hasRule }}" hint-placeholder-val="{{ false }}">
+                        <span title="Krav" style="flex:0 0 auto; font-size:9px; font-weight:700; color:#8a6a2e; background:#fbeecd; border-radius:4px; padding:1px 5px;">{{ row.ruleLabel }}</span>
+                      </sc-if>
+                    </div>
+                    <sc-for list="{{ row.cells }}" as="c" hint-placeholder-count="24">
+                      <div title="{{ c.title }}" style="{{ c.style }}">{{ c.label }}</div>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </sc-for>
+              <sc-if value="{{ noTaskRows }}" hint-placeholder-val="{{ false }}">
+                <div style="padding:26px; text-align:center; color:#9aa6ad; font-size:13px;">Ingen oppgaver er tildelt ennå. Dra oppgaver på vaktlinjer i Tavle- eller Vaktlinjer-visning.</div>
+              </sc-if>
+            </sc-if>
+          </div>
+
+          <sc-if value="{{ isTlLinjerLegend }}" hint-placeholder-val="{{ true }}">
+            <div style="display:flex; gap:18px; flex-wrap:wrap; margin-top:14px; font-size:11px; color:#5b6b78;">
+              <span style="font-weight:600; color:#8a97a0;">Farge = kompetanse:</span>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:#14564a;"></span> OL</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:#2f8a6b;"></span> LiS2/3</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:#c9d8cf;"></span> LiS1</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:#3b6ea5;"></span> AKS</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:#8a5a9c;"></span> Spl</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:#b07a2e;"></span> Hels.sekr</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:#a0466f;"></span> Helsefag</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:14px; height:14px; border-radius:3px; background:repeating-linear-gradient(45deg,#2f8a6b,#2f8a6b 3px,#eef4f1 3px,#eef4f1 6px);"></span> hjemmevakt (skravert)</div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ isTlOppgaverLegend }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex; gap:18px; flex-wrap:wrap; margin-top:14px; font-size:11px; color:#5b6b78; align-items:center;">
+              <span style="font-weight:600; color:#8a97a0;">Farge = antall til stede:</span>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:16px; height:14px; border-radius:3px; background:#dce8f4;"></span> 1</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:16px; height:14px; border-radius:3px; background:#8fb4d8;"></span> 2</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:16px; height:14px; border-radius:3px; background:#2c5f92;"></span> 3+</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:16px; height:14px; border-radius:3px; background:#e5484d;"></span> under krav</div>
+              <div style="display:flex; align-items:center; gap:6px;"><span style="width:16px; height:14px; border-radius:3px; background:repeating-linear-gradient(45deg,#e6c07a,#e6c07a 3px,#faf3e2 3px,#faf3e2 6px);"></span> kun hjemmevakt</div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- ===== SAMMENLIGN ===== -->
+      <sc-if value="{{ isCmp }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:16px 20px 40px; min-width:1020px;">
+          <sc-if value="{{ cmpReady }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex; align-items:center; gap:16px; margin-bottom:16px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="width:11px; height:11px; border-radius:3px; background:#2f8a6b;"></span>
+                <span style="font-size:11px; color:#7c8a93; font-weight:600;">Scenario A</span>
+                <select value="{{ cmpA }}" onChange="{{ onCmpA }}" style="font-size:12.5px; padding:7px 9px; border-radius:7px; border:1px solid #cdd6db; background:#fff;">
+                  <sc-for list="{{ cmpOptions }}" as="co" hint-placeholder-count="2"><option value="{{ co.key }}">{{ co.label }}</option></sc-for>
+                </select>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="width:11px; height:11px; border-radius:3px; background:#3b6ea5;"></span>
+                <span style="font-size:11px; color:#7c8a93; font-weight:600;">Scenario B</span>
+                <select value="{{ cmpB }}" onChange="{{ onCmpB }}" style="font-size:12.5px; padding:7px 9px; border-radius:7px; border:1px solid #cdd6db; background:#fff;">
+                  <sc-for list="{{ cmpOptions }}" as="co" hint-placeholder-count="2"><option value="{{ co.key }}">{{ co.label }}</option></sc-for>
+                </select>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:11px; color:#7c8a93; font-weight:600;">Gruppe</span>
+                <select value="{{ cmpGroup }}" onChange="{{ onCmpGroup }}" style="font-size:12px; padding:7px 8px; border-radius:7px; border:1px solid #cdd6db; background:#fff; max-width:170px;">
+                  <sc-for list="{{ cmpGroupOptions }}" as="cg" hint-placeholder-count="3"><option value="{{ cg }}">{{ cg }}</option></sc-for>
+                </select>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:11px; color:#7c8a93; font-weight:600;">Kompetanse</span>
+                <select value="{{ cmpComp }}" onChange="{{ onCmpComp }}" style="font-size:12px; padding:7px 8px; border-radius:7px; border:1px solid #cdd6db; background:#fff;">
+                  <sc-for list="{{ cmpCompOptions }}" as="cc" hint-placeholder-count="4"><option value="{{ cc.key }}">{{ cc.label }}</option></sc-for>
+                </select>
+              </div>
+              <div style="flex:1 1 auto;"></div>
+              <div style="font-size:11px; color:#8a6a2e; font-weight:600; background:#fbeecd; border:1px solid #ecd9a8; border-radius:7px; padding:6px 11px;">{{ cmpDayLabel }}</div>
+            </div>
+
+            <!-- KPI comparison -->
+            <div style="display:grid; grid-template-columns:200px 1fr 1fr 1fr; gap:0; background:#fff; border:1px solid #d8dee2; border-radius:12px; overflow:hidden; margin-bottom:20px;">
+              <div style="padding:10px 14px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0; background:#f7f9fa; border-bottom:1px solid #e6ebe9;">Nøkkeltall</div>
+              <div style="padding:10px 14px; font-size:12px; font-weight:700; color:#1f6b57; background:#f7f9fa; border-bottom:1px solid #e6ebe9; border-left:1px solid #eef2f4;">A · {{ cmpALabel }}</div>
+              <div style="padding:10px 14px; font-size:12px; font-weight:700; color:#3b6ea5; background:#f7f9fa; border-bottom:1px solid #e6ebe9; border-left:1px solid #eef2f4;">B · {{ cmpBLabel }}</div>
+              <div style="padding:10px 14px; font-size:12px; font-weight:700; color:#5b6b78; background:#f7f9fa; border-bottom:1px solid #e6ebe9; border-left:1px solid #eef2f4;">Differanse (B−A)</div>
+              <sc-for list="{{ cmpRows }}" as="r" hint-placeholder-count="6">
+                <div style="padding:9px 14px; font-size:12px; color:#4a5560; border-bottom:1px solid #eef2f4;">{{ r.label }}</div>
+                <div style="padding:9px 14px; font-size:13px; font-weight:600; color:#1c2b23; border-bottom:1px solid #eef2f4; border-left:1px solid #eef2f4;">{{ r.a }}</div>
+                <div style="padding:9px 14px; font-size:13px; font-weight:600; color:#1c2b23; border-bottom:1px solid #eef2f4; border-left:1px solid #eef2f4;">{{ r.b }}</div>
+                <div style="{{ r.deltaStyle }}">{{ r.delta }}</div>
+              </sc-for>
+            </div>
+
+            <!-- Present-per-hour comparison -->
+            <div style="background:#fff; border:1px solid #d8dee2; border-radius:12px; overflow:hidden;">
+              <div style="display:grid; grid-template-columns:160px repeat(24, 1fr); border-bottom:2px solid #e2e7ea; background:#f7f9fa;">
+                <div style="padding:8px 12px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0;">Leger til stede</div>
+                <sc-for list="{{ hourHeaders }}" as="h" hint-placeholder-count="24"><div style="{{ h.style }}">{{ h.label }}</div></sc-for>
+              </div>
+              <div style="display:grid; grid-template-columns:160px repeat(24, 1fr); border-top:1px solid #edf1f3;">
+                <div style="padding:8px 12px; font-size:12px; font-weight:600; color:#1f6b57;">A · {{ cmpALabel }}</div>
+                <sc-for list="{{ cmpBarA }}" as="c" hint-placeholder-count="24"><div title="{{ c.title }}" style="{{ c.style }}">{{ c.count }}</div></sc-for>
+              </div>
+              <div style="display:grid; grid-template-columns:160px repeat(24, 1fr); border-top:1px solid #edf1f3;">
+                <div style="padding:8px 12px; font-size:12px; font-weight:600; color:#3b6ea5;">B · {{ cmpBLabel }}</div>
+                <sc-for list="{{ cmpBarB }}" as="c" hint-placeholder-count="24"><div title="{{ c.title }}" style="{{ c.style }}">{{ c.count }}</div></sc-for>
+              </div>
+              <div style="display:grid; grid-template-columns:160px repeat(24, 1fr); border-top:2px solid #e2e7ea; background:#fafbfb;">
+                <div style="padding:8px 12px; font-size:12px; font-weight:700; color:#5b6b78;">Differanse</div>
+                <sc-for list="{{ cmpDiff }}" as="c" hint-placeholder-count="24"><div title="{{ c.title }}" style="{{ c.style }}">{{ c.label }}</div></sc-for>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-top:20px;">
+              <div style="background:#fff; border:1px solid #d8dee2; border-radius:12px; padding:14px 16px;">
+                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0; margin-bottom:10px;">Sårbarhet per kategori</div>
+                <sc-for list="{{ cmpTags }}" as="r" hint-placeholder-count="4">
+                  <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:12px;">
+                    <span style="{{ r.tagStyle }}">{{ r.tag }}</span>
+                    <div style="flex:1 1 auto;"></div>
+                    <span style="font-family:'IBM Plex Mono',monospace; color:#1f6b57; font-weight:600;">A {{ r.a }}</span>
+                    <span style="font-family:'IBM Plex Mono',monospace; color:#3b6ea5; font-weight:600;">B {{ r.b }}</span>
+                    <span style="{{ r.deltaStyle }}">{{ r.delta }}</span>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ cmpNoTags }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px; color:#7fa593;">Ingen sårbarheter i noen av scenariene.</div></sc-if>
+              </div>
+              <div style="background:#fff; border:1px solid #d8dee2; border-radius:12px; padding:14px 16px;">
+                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0; margin-bottom:10px;">Oppgavedekning (forskjeller)</div>
+                <div style="font-size:12px; color:#4a5560; line-height:1.5; margin-bottom:9px;"><span style="font-weight:700; color:#1f6b57;">Kun i A:</span> {{ cmpOnlyA }}</div>
+                <div style="font-size:12px; color:#4a5560; line-height:1.5;"><span style="font-weight:700; color:#3b6ea5;">Kun i B:</span> {{ cmpOnlyB }}</div>
+              </div>
+              <div style="background:#fff; border:1px solid #d8dee2; border-radius:12px; padding:14px 16px;">
+                <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0; margin-bottom:10px;">Vaktlag med arbeidstid etter kl 20</div>
+                <div style="font-size:12px; color:#4a5560; line-height:1.5; margin-bottom:9px;"><span style="font-weight:700; color:#1f6b57;">A:</span> {{ cmpAfterA }}</div>
+                <div style="font-size:12px; color:#4a5560; line-height:1.5;"><span style="font-weight:700; color:#3b6ea5;">B:</span> {{ cmpAfterB }}</div>
+                <div style="font-size:10.5px; color:#8a97a0; margin-top:8px; line-height:1.4;">Aktiv eller hvilende vakt kl 20–24, uansett dagtype.</div>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ cmpNotReady }}" hint-placeholder-val="{{ true }}">
+            <div style="max-width:520px; margin:60px auto; text-align:center; color:#5b6b78;">
+              <div style="font-size:34px; margin-bottom:10px;">⧉</div>
+              <div style="font-size:16px; font-weight:700; color:#3a4a54; margin-bottom:8px;">Sammenlign to scenarier</div>
+              <div style="font-size:13px; line-height:1.6;">Lagre minst to scenarier først (bygg et oppsett i Tavle, gi det et navn og trykk Lagre). Kom så hit for å se dem side ved side med differanse i bemanning og sårbarhet.</div>
+              <div style="font-size:12px; color:#8a97a0; margin-top:10px;">Lagrede scenarier: {{ scenarioCountLabel }}</div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <!-- ===== OPPGAVELISTE ===== -->
+      <sc-if value="{{ isOpgL }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:16px 22px 40px; max-width:1160px;">
+          <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:16px; flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div style="font-size:16px; font-weight:700; color:#1c2b23;">Oppgavebibliotek</div>
+              <div style="font-size:12px; color:#7c8a93; margin-top:3px; line-height:1.5; max-width:640px;">Rediger navn, beskrivelse og egenskaper for alle oppgaver. Endringene gjelder i hele verktøyet og lagres med scenariet. Registeret er forberedt for fremtidig synkronisering mot en nasjonal oppgavemodell.</div>
+            </div>
+            <div style="flex:1 1 auto;"></div>
+            <button onClick="{{ addCategory }}" style="padding:7px 13px; border-radius:7px; border:1px solid #2f8a6b; background:#e6f2ec; color:#1f6b57; font-weight:600; font-size:12px; cursor:pointer;">+ Ny kategori</button>
+            <sc-if value="{{ hasHidden }}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{ restoreHidden }}" style="padding:7px 12px; border-radius:7px; border:1px solid #cdd6db; background:#fff; color:#5b6b78; font-size:12px; cursor:pointer;">Gjenopprett {{ hiddenLabel }}</button>
+            </sc-if>
+          </div>
+
+          <sc-for list="{{ editorCats }}" as="cat" hint-placeholder-count="5">
+            <div style="margin-bottom:22px;">
+              <div style="display:flex; align-items:center; gap:7px; margin-bottom:7px;">
+                <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#6a7883;">{{ cat.name }}</span>
+                <button onClick="{{ cat.onRenameCat }}" title="Endre navn på kategorien" style="border:0; background:transparent; color:#8a97a0; cursor:pointer; font-size:12px; padding:0 2px;">✎</button>
+                <button onClick="{{ cat.onDeleteCat }}" title="Fjern kategorien (må være tom)" style="border:0; background:transparent; color:#c9a3a1; cursor:pointer; font-size:12px; padding:0 2px;">×</button>
+              </div>
+              <div style="background:#fff; border:1px solid #d8dee2; border-radius:11px; overflow:hidden;">
+                <div style="display:grid; grid-template-columns:250px 1fr 175px 55px 60px 55px 38px; gap:0; padding:7px 12px; background:#f7f9fa; border-bottom:1px solid #e6ebe9; font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0;">
+                  <div>Oppgave</div><div>Beskrivelse</div><div>Kategori</div><div>Kritisk</div><div>Krav</div><div>Brukt</div><div></div>
+                </div>
+                <sc-for list="{{ cat.rows }}" as="r" hint-placeholder-count="4">
+                  <div style="display:grid; grid-template-columns:250px 1fr 175px 55px 60px 55px 38px; gap:0; align-items:center; padding:6px 12px; border-bottom:1px solid #eef2f4;">
+                    <input value="{{ r.label }}" onInput="{{ r.onLabel }}" style="font-size:12.5px; font-weight:600; color:#16202b; border:0; background:transparent; padding:3px 6px 3px 0; min-width:0;">
+                    <input value="{{ r.desc }}" onInput="{{ r.onDesc }}" placeholder="Beskriv hva oppgaven innebærer…" style="font-size:12px; color:#4a5560; border:0; background:transparent; padding:3px 8px 3px 0; min-width:0;">
+                    <select value="{{ r.cat }}" onChange="{{ r.onCat }}" style="font-size:11px; color:#5b6b78; border:1px solid #dbe1e5; border-radius:5px; padding:3px 5px; background:#f7f9fa; max-width:165px;">
+                      <sc-for list="{{ catNames }}" as="cn2" hint-placeholder-count="5"><option value="{{ cn2 }}">{{ cn2 }}</option></sc-for>
+                    </select>
+                    <div style="text-align:center;"><input type="checkbox" checked="{{ r.critical }}" onChange="{{ r.onCrit }}" title="Kritisk oppgave" style="width:14px; height:14px;"></div>
+                    <div style="text-align:center;"><button onClick="{{ r.onRule }}" title="Krav: minst N til stede hver time" style="{{ r.ruleStyle }}">{{ r.ruleLabel }}</button></div>
+                    <div style="text-align:center;"><span style="{{ r.countStyle }}" title="Antall vaktlinjer med oppgaven (aktiv dagtype)">{{ r.countLabel }}</span></div>
+                    <div style="text-align:center;"><button onClick="{{ r.onDelete }}" title="Fjern oppgave fra registeret" style="width:22px; height:22px; border-radius:6px; border:1px solid #e2c4c3; background:#fbeeee; color:#b23b3b; font-size:12px; line-height:1; cursor:pointer;">×</button></div>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+
+          <div style="background:#fff; border:1px dashed #b7c0c6; border-radius:11px; padding:14px 16px; max-width:640px;">
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#6a7883; margin-bottom:9px;">Legg til ny oppgave</div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <input value="{{ customLabel }}" onInput="{{ onCustomLabel }}" placeholder="Oppgavenavn…" style="flex:1 1 200px; padding:7px 10px; border-radius:7px; border:1px solid #ccd4d8; background:#fff; font-size:12px;">
+              <select value="{{ customCat }}" onChange="{{ onCustomCat }}" style="font-size:11.5px; padding:6px 7px; border-radius:6px; border:1px solid #ccd4d8; background:#fff;">
+                <sc-for list="{{ catNames }}" as="cn3" hint-placeholder-count="5"><option value="{{ cn3 }}">{{ cn3 }}</option></sc-for>
+              </select>
+              <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#4a5b66; cursor:pointer;">
+                <input type="checkbox" checked="{{ customCrit }}" onChange="{{ onCustomCrit }}"> Kritisk
+              </label>
+              <button onClick="{{ addCustomTask }}" style="padding:7px 14px; border-radius:7px; border:0; background:#2f8a6b; color:#fff; font-weight:600; font-size:12px; cursor:pointer;">+ Legg til</button>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+    </main>
+
+    <!-- RIGHT: vulnerability -->
+    <sc-if value="{{ showVuln }}" hint-placeholder-val="{{ true }}">
+      <aside style="border-left:1px solid #d3dade; background:#f7f4f2; display:flex; flex-direction:column; min-height:0;">
+        <div style="padding:14px 16px 12px; border-bottom:1px solid #ece3df;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="width:9px; height:9px; border-radius:50%; background:{{ vulnDotColor }};"></span>
+            <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#4a5b66;">Sårbarhet</div>
+            <span style="{{ vulnCountStyle }}">{{ vulnCount }}</span>
+          </div>
+          <div style="font-size:11px; color:#7c8a93; margin-top:4px; line-height:1.4;">Oppdateres når du flytter oppgaver, endrer kompetanse, tidsdekning eller krav.</div>
+        </div>
+        <div style="flex:1 1 auto; overflow-y:auto; padding:10px 12px 20px;">
+          <sc-if value="{{ noVuln }}" hint-placeholder-val="{{ false }}">
+            <div style="text-align:center; color:#7fa593; font-size:13px; padding:30px 10px;">Ingen sårbarheter oppdaget i dette oppsettet.</div>
+          </sc-if>
+          <sc-for list="{{ vulnerabilities }}" as="v" hint-placeholder-count="4">
+            <div style="{{ v.cardStyle }}">
+              <div style="display:flex; align-items:center; gap:7px; margin-bottom:3px;">
+                <span style="{{ v.tagStyle }}">{{ v.tag }}</span>
+                <span style="font-weight:700; font-size:12px; color:#2a3742;">{{ v.line }}</span>
+              </div>
+              <div style="font-size:12px; color:#4a5560; line-height:1.45;">{{ v.text }}</div>
+            </div>
+          </sc-for>
+          <div style="margin-top:16px; padding-top:12px; border-top:1px dashed #dfd4cd;">
+            <div style="font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#a08c80; margin-bottom:8px;">Sårbarhetsregler — skru av/på og juster</div>
+            <sc-for list="{{ ruleControls }}" as="r" hint-placeholder-count="5">
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:9px; font-size:11px; color:#5b6b78;">
+                <input type="checkbox" checked="{{ r.on }}" onChange="{{ r.onToggle }}" style="flex:0 0 auto; width:14px; height:14px;">
+                <span style="flex:1 1 auto; line-height:1.35;">{{ r.label }}</span>
+                <sc-if value="{{ r.hasNum }}" hint-placeholder-val="{{ false }}">
+                  <input value="{{ r.num }}" onInput="{{ r.onNum }}" title="Terskel" style="flex:0 0 auto; width:40px; padding:3px 5px; border-radius:5px; border:1px solid #cdd6db; background:#fff; font-size:11px; text-align:center;">
+                </sc-if>
+              </div>
+            </sc-for>
+            <div style="font-size:10.5px; color:#a08c80; line-height:1.4; margin-top:2px;">Per-oppgave krav (≥N) settes i oppgavebiblioteket. Reglene lagres med scenariet.</div>
+          </div>
+        </div>
+      </aside>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed; bottom:26px; left:50%; transform:translateX(-50%); background:#122019; color:#eaf3ef; padding:10px 20px; border-radius:10px; font-size:13px; font-weight:600; box-shadow:0 8px 26px rgba(10,24,18,.32); border:1px solid #2f8a6b; z-index:50; animation:vk-toast .18s ease;">{{ toast }}</div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{
+  &quot;visKpi&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;Visning&quot; },
+  &quot;kompakteRader&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: false, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;Visning&quot; },
+  &quot;visForklaring&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;Visning&quot; }
+}">
+class Component extends DCLogic {
+  LEVELS = {
+    OL:    { label: 'OL',     full: 'Overlege', bg: '#14564a', fg: '#ffffff', rank: 8 },
+    LiS23: { label: 'LiS2/3', full: 'LiS 2/3',  bg: '#2f8a6b', fg: '#ffffff', rank: 7 },
+    LiS1:  { label: 'LiS1',   full: 'LiS 1',    bg: '#c9d8cf', fg: '#1d3a30', rank: 1 },
+    SPL:   { label: 'Spl',    full: 'Sykepleier', bg: '#8a5a9c', fg: '#ffffff', rank: 0 },
+    AKS:   { label: 'AKS',    full: 'Avansert klinisk sykepleier', bg: '#3b6ea5', fg: '#ffffff', rank: 0 },
+    HSEK:  { label: 'Hels.sekr', full: 'Helsesekretær', bg: '#b07a2e', fg: '#ffffff', rank: 0 },
+    HFA:   { label: 'Helsefag', full: 'Helsefagarbeider', bg: '#a0466f', fg: '#ffffff', rank: 0 },
+    ANNET: { label: 'Annet',  full: 'Egendefinert erfaring', bg: '#6a7883', fg: '#ffffff', rank: 0 },
+  };
+  LEVEL_ORDER = ['OL', 'LiS23', 'LiS1', 'SPL', 'AKS', 'HSEK', 'HFA', 'ANNET'];
+  DOCTOR_SET = { OL: 1, LiS23: 1, LiS1: 1 };
+  isLege(line) { return line.levels.some(l => this.DOCTOR_SET[l.lvl]); }
+  GROUP_COLORS = ['#2f8a6b', '#3b6ea5', '#8a5a9c', '#b07a2e', '#a0466f', '#4a8a8a', '#6a7b3a', '#9c5a3b'];
+  CATS = ['Mottak & innkomst', 'Koordinering', 'Rom & enheter', 'Supervisjon & utdanning', 'Faglig / kritisk'];
+
+  TASKS = [
+    { id: 'innkomst', label: 'Innkomstjournal (legedel)', cat: 'Mottak & innkomst', critical: true, desc: 'Opptak av sykehistorie, undersøkelse og journalføring ved innleggelse.' },
+    { id: 'sortering', label: 'Initial sortering / omtriagering', cat: 'Mottak & innkomst', critical: true, desc: 'Første vurdering av pasientstrøm og fortløpende re-vurdering av hastegrad.' },
+    { id: 'triage', label: 'Hastegradsvurdering / triagestøtte', cat: 'Mottak & innkomst', critical: false, desc: 'Støtte til triagering etter gjeldende verktøy (f.eks. RETTS/SATS).' },
+    { id: 'legerespons', label: 'Legerespons front', cat: 'Mottak & innkomst', critical: false, desc: 'Rask legevurdering i front av mottaket for tidlig avklaring.' },
+    { id: 'koord', label: 'Ansvarlig / koordinerende lege', cat: 'Koordinering', critical: true, desc: 'Overordnet ansvar for flyt, ressursbruk og prioritering i akuttsenteret.' },
+    { id: 'nattleder', label: 'Operativ leder natt (21–08)', cat: 'Koordinering', critical: true, desc: 'Ledelsesfunksjon på natt: fordeler oppgaver og eskalerer ved behov.' },
+    { id: 'prioritet', label: 'Prioritering ved høyt trykk', cat: 'Koordinering', critical: false, desc: 'Beslutte rekkefølge og ressursallokering ved samtidighetskonflikter.' },
+    { id: 'oppgavefordeling', label: 'Oppgavefordeling', cat: 'Koordinering', critical: false, desc: 'Fordele innkomne pasienter og arbeidsoppgaver på tilgjengelig personell.' },
+    { id: 'ft1', label: 'Fast track-rom 1 (10–18)', cat: 'Rom & enheter', critical: false, desc: 'Definerte problemstillinger med raskt forløp; eget rom med dedikert personell.' },
+    { id: 'ft2', label: 'Fast track-rom 2 (10–18)', cat: 'Rom & enheter', critical: false, desc: 'Definerte problemstillinger med raskt forløp; eget rom med dedikert personell.' },
+    { id: 'skadestue', label: 'Skadestue (11–21)', cat: 'Rom & enheter', critical: false, desc: 'Vurdering og behandling av småskader; sutur, gips, enkel frakturbehandling.' },
+    { id: 'akutt24', label: 'Akutt24 visitt / utskrivelse', cat: 'Rom & enheter', critical: false, desc: 'Visittgang og utskrivelser på korttidsposten Akutt24.' },
+    { id: 'avklaring', label: 'Avklaringsvisitt', cat: 'Rom & enheter', critical: false, desc: 'Avklaring av innlagte pasienter med uavklart videre forløp.' },
+    { id: 'supskade', label: 'Supervisjon skadestue', cat: 'Supervisjon & utdanning', critical: false, desc: 'Veiledning og godkjenning av vurderinger gjort på skadestuen.' },
+    { id: 'suplis', label: 'Supervisjon LIS / utdanningsfunksjon', cat: 'Supervisjon & utdanning', critical: false, desc: 'Klinisk veiledning av LiS; strukturert utdanningsansvar på vakt.' },
+    { id: 'mmedisin', label: 'Morgenmøte medisin', cat: 'Supervisjon & utdanning', critical: false, desc: 'Rapport og overlevering fra vakt til dagteam, medisin.' },
+    { id: 'mkirurgi', label: 'Morgenmøte kirurgi', cat: 'Supervisjon & utdanning', critical: false, desc: 'Rapport og overlevering fra vakt til dagteam, kirurgi.' },
+    { id: 'ustabil', label: 'Håndtering ustabile pasienter', cat: 'Faglig / kritisk', critical: true, desc: 'Umiddelbar vurdering og stabilisering av fysiologisk ustabile pasienter.' },
+    { id: 'uklar', label: 'Forløp med uklar fagtilhørighet', cat: 'Faglig / kritisk', critical: false, desc: 'Ansvar for pasienter som ikke åpenbart tilhører ett fagområde.' },
+    { id: 'slag', label: 'Slagvurdering (slagvakt)', cat: 'Faglig / kritisk', critical: true, desc: 'Akutt vurdering ved mistenkt hjerneslag, inkl. trombolysebeslutning.' },
+    { id: 'kirurgvurd', label: 'Kirurgisk vurdering (pre-op)', cat: 'Faglig / kritisk', critical: true, desc: 'Vurdering av akutt operasjonsbehov og preoperativ optimalisering.' },
+    { id: 'cbrne', label: 'CBRNE-fagansvar', cat: 'Faglig / kritisk', critical: false, desc: 'Fagansvar ved kjemiske, biologiske, radioaktive og nukleære hendelser.' },
+    { id: 'henvisende', label: 'Kontaktpunkt henvisende leger', cat: 'Faglig / kritisk', critical: false, desc: 'Telefonisk konferering med fastleger og legevakt om innleggelser.' },
+    { id: 'dvt', label: 'DVT-vurdering', cat: 'Faglig / kritisk', critical: false, desc: 'Utredning av mistenkt dyp venetrombose, ofte egnet for fast track.' },
+  ];
+
+  hstate(ranges) { const a = new Array(24).fill(0); ranges.forEach(([s, e, st]) => { for (let h = s; h < e; h++) a[((h % 24) + 24) % 24] = st; }); return a; }
+  DEFAULT_GROUPS() { return ['Tverrfaglig / AMM', 'Indremedisin', 'Nevrologi', 'Kirurgi', 'Ortopedi', 'Medisinske bakvakter']; }
+  defaultRuleConfig() { return { belastning: { on: true, max: 5 }, minPresent: { on: false, min: 3 }, kompetanse: { on: true }, backup: { on: true }, dekning: { on: true } }; }
+
+  defaultLines() {
+    const H = (r) => this.hstate(r);
+    return [
+      { id: 'l1', group: 'Tverrfaglig / AMM', name: 'Tverrfaglig – Mottak', opBound: false, levels: [{ lvl: 'LiS1', fag: 'Tverrfaglig' }], hours: H([[0, 24, 1]]), tasks: ['innkomst', 'triage'] },
+      { id: 'l10', group: 'Tverrfaglig / AMM', name: 'AMM – Mottak', opBound: false, levels: [{ lvl: 'OL', fag: 'AMM' }, { lvl: 'LiS23', fag: 'AMM' }], hours: H([[8, 20, 1]]), tasks: ['koord', 'sortering', 'ft1'] },
+      { id: 'l2', group: 'Indremedisin', name: 'Medisin – Mottak', opBound: false, levels: [{ lvl: 'LiS23', fag: 'Indremedisin' }], hours: H([[0, 24, 1]]), tasks: ['innkomst', 'avklaring'] },
+      { id: 'l3', group: 'Indremedisin', name: 'Medisin – Akutt24', opBound: false, levels: [{ lvl: 'OL', fag: 'Indremedisin' }, { lvl: 'LiS23', fag: 'Indremedisin' }], hours: H([[8, 17, 1]]), tasks: ['akutt24'] },
+      { id: 'b6', group: 'Indremedisin', name: 'Avklaringen', opBound: false, levels: [{ lvl: 'OL', fag: 'Indremedisin' }], hours: H([[16, 21, 1]]), tasks: ['avklaring'] },
+      { id: 'l4', group: 'Nevrologi', name: 'Nevrologi – Mottak suppl.', opBound: false, levels: [{ lvl: 'LiS23', fag: 'Nevrologi' }], hours: H([[10, 17, 1]]), tasks: ['slag'] },
+      { id: 'l5', group: 'Kirurgi', name: 'Kirurgi – Mottak', opBound: true, levels: [{ lvl: 'LiS23', fag: 'Gastrokirurgi' }], hours: H([[0, 24, 1]]), tasks: ['kirurgvurd', 'innkomst'] },
+      { id: 'l6', group: 'Kirurgi', name: 'Kirurgi – LiS3', opBound: true, levels: [{ lvl: 'LiS23', fag: 'Gastrokirurgi' }], hours: H([[8, 16, 1]]), tasks: [] },
+      { id: 'b7', group: 'Kirurgi', name: 'SKB', opBound: false, levels: [{ lvl: 'OL', fag: 'Bløtdelskirurgi' }], hours: H([[16, 23, 2]]), tasks: [] },
+      { id: 'l7', group: 'Ortopedi', name: 'Ortopedi – Mottak', opBound: true, levels: [{ lvl: 'LiS23', fag: 'Ortopedi' }], hours: H([[0, 24, 1]]), tasks: ['innkomst'] },
+      { id: 'l8', group: 'Ortopedi', name: 'Ortopedi – Skadepoliklinikk', opBound: false, levels: [{ lvl: 'OL', fag: 'Ortopedi' }], hours: H([[16, 21, 1]]), tasks: ['skadestue', 'supskade'] },
+      { id: 'l9', group: 'Ortopedi', name: 'Ortopedi – Skade LiS1', opBound: false, levels: [{ lvl: 'LiS1', fag: 'Ortopedi' }], hours: H([[8, 17, 1]]), tasks: ['skadestue'] },
+      { id: 'b1', group: 'Medisinske bakvakter', name: 'Hjerte', opBound: false, levels: [{ lvl: 'OL', fag: 'Kardiologi' }], hours: H([[7, 19, 1], [19, 24, 2], [0, 7, 2]]), tasks: [] },
+      { id: 'b2', group: 'Medisinske bakvakter', name: 'Nyre', opBound: false, levels: [{ lvl: 'OL', fag: 'Nefrologi' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+      { id: 'b3', group: 'Medisinske bakvakter', name: 'Infeksjon', opBound: false, levels: [{ lvl: 'OL', fag: 'Infeksjon' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+      { id: 'b4', group: 'Medisinske bakvakter', name: 'Lunge', opBound: false, levels: [{ lvl: 'OL', fag: 'Lunge' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+      { id: 'b5', group: 'Medisinske bakvakter', name: 'Gastro', opBound: false, levels: [{ lvl: 'OL', fag: 'Gastromedisin' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+    ];
+  }
+
+  normalizeLine(l, dayTypes) {
+    const nl = Object.assign({}, l);
+    const dts = dayTypes || (this.state && this.state.dayTypes) || ['Hverdag', 'Helg'];
+    if (!nl.group) nl.group = nl.grp === 'bakvakt' ? 'Medisinske bakvakter' : 'Akuttsenteret';
+    if (Array.isArray(nl.hours) && typeof nl.hours[0] === 'boolean') { const st = nl.kind === 'bakvakt' ? 2 : 1; nl.hours = nl.hours.map(v => v ? st : 0); }
+    // merge LiS2/LiS3 -> LiS23, dedupe
+    const seen = {}; const lv = [];
+    (nl.levels || []).forEach(x => { let k = x.lvl; if (k === 'LiS2' || k === 'LiS3') k = 'LiS23'; if (!this.LEVELS[k]) k = 'LiS1'; const key = k + '|' + (x.fag || ''); if (!seen[key]) { seen[key] = 1; lv.push({ lvl: k, fag: x.fag || '' }); } });
+    nl.levels = lv.length ? lv : [{ lvl: 'LiS1', fag: '' }];
+    // per-daytype hours
+    if (!nl.days || typeof nl.days !== 'object') {
+      const base = (Array.isArray(nl.hours) && nl.hours.length === 24) ? nl.hours.slice() : new Array(24).fill(0);
+      nl.days = {}; dts.forEach(dt => nl.days[dt] = base.slice());
+    } else {
+      const fb = nl.days[dts[0]] || nl.days['Hverdag'] || new Array(24).fill(0);
+      dts.forEach(dt => { if (!Array.isArray(nl.days[dt]) || nl.days[dt].length !== 24) nl.days[dt] = fb.slice(); });
+    }
+    // per-daytype tasks
+    if (!nl.tasksByDay || typeof nl.tasksByDay !== 'object') {
+      const base = Array.isArray(nl.tasks) ? nl.tasks.slice() : [];
+      nl.tasksByDay = {}; dts.forEach(dt => nl.tasksByDay[dt] = base.slice());
+    } else {
+      const fbT = nl.tasksByDay[dts[0]] || nl.tasksByDay['Hverdag'] || [];
+      dts.forEach(dt => { if (!Array.isArray(nl.tasksByDay[dt])) nl.tasksByDay[dt] = fbT.slice(); });
+    }
+    // per-daytype membership (hvilke dagtyper linjen finnes på)
+    if (!nl.inDays || typeof nl.inDays !== 'object') { nl.inDays = {}; dts.forEach(dt => nl.inDays[dt] = true); }
+    else { dts.forEach(dt => { if (typeof nl.inDays[dt] !== 'boolean') nl.inDays[dt] = true; }); }
+    delete nl.hours; delete nl.tasks; delete nl.grp; delete nl.kind;
+    return nl;
+  }
+  normalizeAll(lines, dayTypes) { return (lines || []).map(l => this.normalizeLine(l, dayTypes)); }
+  resolveDay(lines, day, split) { const arr = (lines || []).map(l => Object.assign({}, l, { hours: (l.days && Array.isArray(l.days[day])) ? l.days[day] : new Array(24).fill(0), tasks: (l.tasksByDay && Array.isArray(l.tasksByDay[day])) ? l.tasksByDay[day] : [] })); return split ? arr.filter(l => !l.inDays || l.inDays[day] !== false) : arr; }
+  groupsFromLines(lines, base) { const set = (base || this.DEFAULT_GROUPS()).slice(); lines.forEach(l => { if (l.group && set.indexOf(l.group) === -1) set.push(l.group); }); return set; }
+
+  state = {
+    view: 'tavle', groupBy: 'gruppe', compFilter: 'alle', tlMode: 'linjer',
+    search: '', nameInput: '', selName: '', libOpen: true, vulnOpen: true,
+    dayTypes: ['Hverdag', 'Helg'], activeDay: 'Hverdag', splitDays: false,
+    categories: this.CATS.slice(),
+    lines: this.normalizeAll(this.defaultLines(), ['Hverdag', 'Helg']), groups: this.DEFAULT_GROUPS(), customTasks: [], taskRules: {}, taskOverrides: {},
+    customLabel: '', customCrit: false, customCat: 'Faglig / kritisk',
+    cmpA: '', cmpB: '', toast: '', ruleConfig: this.defaultRuleConfig(), scenarios: {},
+  };
+  KEY = 'vaktlag_scenarios_v3';
+  past = []; future = [];
+
+  componentDidMount() {
+    try {
+      const raw = localStorage.getItem(this.KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        const next = {};
+        if (d.scenarios) next.scenarios = d.scenarios;
+        if (d.last && d.last.lines) {
+          next.dayTypes = (d.last.dayTypes && d.last.dayTypes.length) ? d.last.dayTypes : ['Hverdag', 'Helg'];
+          next.activeDay = (d.last.activeDay && next.dayTypes.includes(d.last.activeDay)) ? d.last.activeDay : next.dayTypes[0];
+          next.splitDays = !!d.last.splitDays;
+          next.categories = (d.last.categories && d.last.categories.length) ? d.last.categories : this.CATS.slice();
+          next.lines = this.normalizeAll(d.last.lines, next.dayTypes);
+          next.groups = d.last.groups && d.last.groups.length ? d.last.groups : this.groupsFromLines(next.lines);
+          next.customTasks = d.last.customTasks || [];
+          next.taskRules = d.last.taskRules || {};
+          next.taskOverrides = d.last.taskOverrides || {};
+          next.ruleConfig = d.last.ruleConfig || this.defaultRuleConfig();
+          next.nameInput = d.last.nameInput || '';
+        }
+        if (Object.keys(next).length) this.setState(next);
+      }
+    } catch (e) {}
+  }
+  persist(over) {
+    try {
+      const s = Object.assign({}, this.state, over || {});
+      localStorage.setItem(this.KEY, JSON.stringify({ scenarios: s.scenarios, last: { lines: s.lines, groups: s.groups, customTasks: s.customTasks, taskRules: s.taskRules, taskOverrides: s.taskOverrides, ruleConfig: s.ruleConfig, dayTypes: s.dayTypes, activeDay: s.activeDay, splitDays: s.splitDays, categories: s.categories, nameInput: s.nameInput } }));
+    } catch (e) {}
+  }
+  set(patch) { this.setState(patch, () => this.persist()); }
+  clone(x) { return JSON.parse(JSON.stringify(x)); }
+  snapshot() { return { lines: this.clone(this.state.lines), groups: this.clone(this.state.groups), customTasks: this.clone(this.state.customTasks), taskRules: this.clone(this.state.taskRules), taskOverrides: this.clone(this.state.taskOverrides), ruleConfig: this.clone(this.state.ruleConfig), dayTypes: this.clone(this.state.dayTypes), activeDay: this.state.activeDay, splitDays: this.state.splitDays, categories: this.clone(this.state.categories) }; }
+  commit(patch) { this.past.push(this.snapshot()); if (this.past.length > 60) this.past.shift(); this.future = []; this.setState(patch, () => this.persist()); }
+  flash(msg) { this.setState({ toast: msg }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: '' }), 1800); }
+  undo() { if (!this.past.length) { this.flash('Ingenting å angre'); return; } this.future.push(this.snapshot()); const s = this.past.pop(); this.setState(s, () => this.persist()); this.flash('Angret'); }
+  redo() { if (!this.future.length) { this.flash('Ingenting å gjenta'); return; } this.past.push(this.snapshot()); const s = this.future.pop(); this.setState(s, () => this.persist()); this.flash('Gjentatt'); }
+
+  effectiveTasks(custom, overrides) { const ov = overrides || {}; return this.TASKS.map(t => Object.assign({}, t, ov[t.id] || {})).concat((custom || []).map(t => Object.assign({}, t, ov[t.id] || {}))).filter(t => !t.hidden); }
+  taskMapFrom(custom, overrides) { const m = {}; this.effectiveTasks(custom, overrides).forEach(t => m[t.id] = t); return m; }
+  taskMap() { return this.taskMapFrom(this.state.customTasks, this.state.taskOverrides); }
+  editTask(id, patch, structural) {
+    const isCustom = this.state.customTasks.some(t => t.id === id);
+    let up;
+    if (isCustom) { const customTasks = this.clone(this.state.customTasks); Object.assign(customTasks.find(t => t.id === id), patch); up = { customTasks }; }
+    else { const taskOverrides = this.clone(this.state.taskOverrides); taskOverrides[id] = Object.assign({}, taskOverrides[id] || {}, patch); up = { taskOverrides }; }
+    if (structural) this.commit(up); else this.set(up);
+  }
+  deleteTask(id) {
+    const lines = this.clone(this.state.lines).map(l => { if (l.tasksByDay) Object.keys(l.tasksByDay).forEach(dt => { l.tasksByDay[dt] = l.tasksByDay[dt].filter(t => t !== id); }); if (Array.isArray(l.tasks)) l.tasks = l.tasks.filter(t => t !== id); return l; });
+    if (this.state.customTasks.some(t => t.id === id)) this.commit({ lines, customTasks: this.state.customTasks.filter(t => t.id !== id) });
+    else { const taskOverrides = this.clone(this.state.taskOverrides); taskOverrides[id] = Object.assign({}, taskOverrides[id] || {}, { hidden: true }); this.commit({ lines, taskOverrides }); }
+    this.flash('Oppgave fjernet');
+  }
+  restoreHidden() { const taskOverrides = this.clone(this.state.taskOverrides); Object.keys(taskOverrides).forEach(k => { if (taskOverrides[k].hidden) delete taskOverrides[k].hidden; }); this.commit({ taskOverrides }); this.flash('Skjulte oppgaver gjenopprettet'); }
+  maxLevel(line) { let best = null; line.levels.forEach(l => { const L = this.LEVELS[l.lvl]; if (L && (!best || L.rank > best.rank)) best = L; }); return best || this.LEVELS.LiS1; }
+  maxKey(line) { let best = line.levels[0] ? line.levels[0].lvl : 'LiS1', br = -1; line.levels.forEach(l => { const L = this.LEVELS[l.lvl]; if (L && L.rank > br) { br = L.rank; best = l.lvl; } }); return best; }
+  hasLevel(line, key) { if (key === 'ANDRE') return line.levels.some(l => !this.DOCTOR_SET[l.lvl]); return line.levels.some(l => l.lvl === key); }
+  groupColor(name) { const i = this.state.groups.indexOf(name); return this.GROUP_COLORS[(i < 0 ? 0 : i) % this.GROUP_COLORS.length]; }
+
+  setActiveDay(dt) { this.set({ activeDay: dt }); }
+  toggleSplit() {
+    const on = !this.state.splitDays;
+    this.commit({ splitDays: on });
+    this.flash(on ? 'Egne vaktlag pr. dagtype: PÅ — velg dager på hvert kort' : 'Felles vaktlag for alle dagtyper');
+  }
+  toggleLineDay(lineId, dt) {
+    const lines = this.clone(this.state.lines);
+    const l = lines.find(x => x.id === lineId);
+    if (!l) return;
+    if (!l.inDays) { l.inDays = {}; this.state.dayTypes.forEach(d => l.inDays[d] = true); }
+    const activeCount = this.state.dayTypes.filter(d => l.inDays[d] !== false).length;
+    if (l.inDays[dt] !== false && activeCount <= 1) { this.flash('Linjen må finnes på minst én dagtype'); return; }
+    l.inDays[dt] = l.inDays[dt] === false;
+    this.commit({ lines });
+  }
+  renameDayType(dt) {
+    const name = (prompt('Nytt navn for dagtypen «' + dt + '»:', dt) || '').trim();
+    if (!name || name === dt) return;
+    if (this.state.dayTypes.includes(name)) { this.flash('Dagtypen «' + name + '» finnes allerede'); return; }
+    const dayTypes = this.state.dayTypes.map(d => d === dt ? name : d);
+    const lines = this.clone(this.state.lines);
+    lines.forEach(l => {
+      if (l.days && l.days[dt]) { l.days[name] = l.days[dt]; delete l.days[dt]; }
+      if (l.tasksByDay && l.tasksByDay[dt]) { l.tasksByDay[name] = l.tasksByDay[dt]; delete l.tasksByDay[dt]; }
+      if (l.inDays && dt in l.inDays) { l.inDays[name] = l.inDays[dt]; delete l.inDays[dt]; }
+    });
+    const activeDay = this.state.activeDay === dt ? name : this.state.activeDay;
+    this.commit({ dayTypes, lines, activeDay });
+    this.flash('«' + dt + '» heter nå «' + name + '»');
+  }
+  addDayType() {
+    const name = (prompt('Navn på ny dagtype (f.eks. «Helligdag», «Sommer»):', '') || '').trim();
+    if (!name) return;
+    if (this.state.dayTypes.includes(name)) { this.flash('Dagtypen finnes allerede'); return; }
+    const src = this.state.activeDay;
+    const dayTypes = this.state.dayTypes.concat([name]);
+    const lines = this.clone(this.state.lines);
+    lines.forEach(l => { if (!l.days) l.days = {}; const base = l.days[src] || l.days[this.state.dayTypes[0]] || new Array(24).fill(0); l.days[name] = base.slice(); if (!l.tasksByDay) l.tasksByDay = {}; const baseT = l.tasksByDay[src] || l.tasksByDay[this.state.dayTypes[0]] || []; l.tasksByDay[name] = baseT.slice(); if (!l.inDays) { l.inDays = {}; this.state.dayTypes.forEach(d => l.inDays[d] = true); } l.inDays[name] = l.inDays[src] !== false; });
+    this.commit({ dayTypes, lines, activeDay: name });
+    this.flash('La til «' + name + '» (kopiert fra ' + src + ')');
+  }
+  removeDayType(dt) {
+    if (this.state.dayTypes.length <= 1) return;
+    if (!confirm('Fjerne dagtypen «' + dt + '»? Bemanningen for denne dagtypen slettes.')) return;
+    const dayTypes = this.state.dayTypes.filter(d => d !== dt);
+    const lines = this.clone(this.state.lines);
+    lines.forEach(l => { if (l.days) delete l.days[dt]; if (l.tasksByDay) delete l.tasksByDay[dt]; if (l.inDays) delete l.inDays[dt]; });
+    const activeDay = this.state.activeDay === dt ? dayTypes[0] : this.state.activeDay;
+    this.commit({ dayTypes, lines, activeDay });
+    this.flash('Fjernet «' + dt + '»');
+  }
+
+  // mutations (all via commit for undo)
+  dayTasks(l) { const d = this.state.activeDay; if (!l.tasksByDay) l.tasksByDay = {}; if (!Array.isArray(l.tasksByDay[d])) l.tasksByDay[d] = []; return l.tasksByDay[d]; }
+  assign(lineId, taskId) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l) { const t = this.dayTasks(l); if (!t.includes(taskId)) t.push(taskId); } this.commit({ lines }); }
+  moveTask(taskId, fromId, toId) { if (fromId === toId) return; const lines = this.clone(this.state.lines); const from = lines.find(x => x.id === fromId); const to = lines.find(x => x.id === toId); const d = this.state.activeDay; if (from) { const ft = this.dayTasks(from); from.tasksByDay[d] = ft.filter(t => t !== taskId); } if (to) { const tt = this.dayTasks(to); if (!tt.includes(taskId)) tt.push(taskId); } this.commit({ lines }); }
+  removeTask(lineId, taskId) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); const d = this.state.activeDay; if (l) { const t = this.dayTasks(l); l.tasksByDay[d] = t.filter(x => x !== taskId); } this.commit({ lines }); }
+  renameLine(lineId, name) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l) l.name = name; this.commit({ lines }); }
+  removeLine(lineId) { this.commit({ lines: this.state.lines.filter(x => x.id !== lineId) }); }
+  addLine(group) { const id = 'n' + Date.now(); const lines = this.clone(this.state.lines); const days = {}, tasksByDay = {}, inDays = {}; this.state.dayTypes.forEach(dt => { days[dt] = this.hstate([[8, 16, 1]]); tasksByDay[dt] = []; inDays[dt] = this.state.splitDays ? (dt === this.state.activeDay) : true; }); lines.push({ id, group: group || this.state.groups[0], name: 'Ny vaktlinje', opBound: false, levels: [{ lvl: 'LiS23', fag: '' }], days, tasksByDay, inDays }); this.commit({ lines }); }
+  setLineGroup(lineId, group) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l) l.group = group; this.commit({ lines }); }
+  cycleLevel(lineId, idx) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l && l.levels[idx]) { const cur = l.levels[idx].lvl; l.levels[idx].lvl = this.LEVEL_ORDER[(this.LEVEL_ORDER.indexOf(cur) + 1) % this.LEVEL_ORDER.length]; } this.commit({ lines }); }
+  setLevel(lineId, idx, val) { if (!this.LEVELS[val]) return; const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l && l.levels[idx]) l.levels[idx].lvl = val; this.commit({ lines }); }
+  addLevel(lineId) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l) l.levels.push({ lvl: 'LiS23', fag: '' }); this.commit({ lines }); }
+  setFag(lineId, idx, val) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l && l.levels[idx]) l.levels[idx].fag = val; this.commit({ lines }); }
+  removeLevel(lineId, idx) { const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l && l.levels.length > 1) l.levels.splice(idx, 1); this.commit({ lines }); }
+  cycleHour(lineId, h) { const day = this.state.activeDay; const lines = this.clone(this.state.lines); const l = lines.find(x => x.id === lineId); if (l) { if (!l.days) l.days = {}; if (!Array.isArray(l.days[day])) l.days[day] = new Array(24).fill(0); l.days[day][h] = (l.days[day][h] + 1) % 3; } this.commit({ lines }); }
+  addCustomTask() { const label = (this.state.customLabel || '').trim(); if (!label) return; const id = 'c' + Date.now(); this.commit({ customTasks: this.state.customTasks.concat([{ id, label, cat: this.state.customCat, critical: !!this.state.customCrit }]) }); this.setState({ customLabel: '', customCrit: false }); this.flash('Oppgave lagt til'); }
+  cycleRule(taskId) { const rules = Object.assign({}, this.state.taskRules); const cur = rules[taskId] ? rules[taskId].min : 0; const nx = (cur + 1) % 3; if (nx === 0) delete rules[taskId]; else rules[taskId] = { min: nx }; this.commit({ taskRules: rules }); }
+  toggleRule(key) { const rc = this.clone(this.state.ruleConfig); if (rc[key]) rc[key].on = !rc[key].on; this.commit({ ruleConfig: rc }); }
+  setRuleParam(key, val) { const rc = this.clone(this.state.ruleConfig); const n = parseInt(val, 10); const field = key === 'belastning' ? 'max' : 'min'; if (rc[key] && !isNaN(n)) rc[key][field] = Math.max(1, n); this.commit({ ruleConfig: rc }); }
+  addGroup() { let n = 1, name = 'Ny gruppe'; const groups = this.state.groups.slice(); while (groups.indexOf(name) !== -1) { n++; name = 'Ny gruppe ' + n; } groups.push(name); this.commit({ groups }); }
+  effectiveCats() { const c = this.state.categories && this.state.categories.length ? this.state.categories : this.CATS.slice(); const extra = []; this.effectiveTasks(this.state.customTasks, this.state.taskOverrides).forEach(t => { if (c.indexOf(t.cat) < 0 && extra.indexOf(t.cat) < 0) extra.push(t.cat); }); return c.concat(extra); }
+  addCategory() { const name = (prompt('Navn på ny kategori:', '') || '').trim(); if (!name) return; if (this.effectiveCats().includes(name)) { this.flash('Kategorien finnes allerede'); return; } this.commit({ categories: this.effectiveCats().concat([name]) }); this.flash('La til kategorien «' + name + '»'); }
+  renameCategory(oldName) {
+    const name = (prompt('Nytt navn for kategorien «' + oldName + '»:', oldName) || '').trim();
+    if (!name || name === oldName) return;
+    if (this.effectiveCats().includes(name)) { this.flash('Kategorien «' + name + '» finnes allerede'); return; }
+    const categories = this.effectiveCats().map(c => c === oldName ? name : c);
+    const customTasks = this.clone(this.state.customTasks).map(t => { if (t.cat === oldName) t.cat = name; return t; });
+    const taskOverrides = this.clone(this.state.taskOverrides || {});
+    this.TASKS.forEach(t => { const eff = (taskOverrides[t.id] && taskOverrides[t.id].cat) || t.cat; if (eff === oldName) taskOverrides[t.id] = Object.assign({}, taskOverrides[t.id], { cat: name }); });
+    const customCat = this.state.customCat === oldName ? name : this.state.customCat;
+    this.commit({ categories, customTasks, taskOverrides, customCat });
+    this.flash('«' + oldName + '» heter nå «' + name + '»');
+  }
+  deleteCategory(name) {
+    const cats = this.effectiveCats();
+    if (cats.length <= 1) return;
+    const hasTasks = this.effectiveTasks(this.state.customTasks, this.state.taskOverrides).some(t => t.cat === name);
+    if (hasTasks) { this.flash('Kategorien har oppgaver — flytt dem først'); return; }
+    this.commit({ categories: cats.filter(c => c !== name) });
+    this.flash('Fjernet kategorien «' + name + '»');
+  }
+  renameGroup(oldName, val) { const groups = this.state.groups.map(g => g === oldName ? val : g); const lines = this.clone(this.state.lines).map(l => { if (l.group === oldName) l.group = val; return l; }); this.commit({ groups, lines }); }
+  deleteGroup(name) { if (this.state.groups.length <= 1) return; const groups = this.state.groups.filter(g => g !== name); const fb = groups[0]; const lines = this.clone(this.state.lines).map(l => { if (l.group === name) l.group = fb; return l; }); this.commit({ groups, lines }); }
+
+  saveScenario() { const name = (this.state.nameInput || '').trim() || ('Scenario ' + (Object.keys(this.state.scenarios).length + 1)); const scenarios = Object.assign({}, this.state.scenarios); scenarios[name] = { lines: this.clone(this.state.lines), groups: this.clone(this.state.groups), customTasks: this.clone(this.state.customTasks), taskRules: this.clone(this.state.taskRules), taskOverrides: this.clone(this.state.taskOverrides), ruleConfig: this.clone(this.state.ruleConfig), dayTypes: this.clone(this.state.dayTypes), splitDays: this.state.splitDays, categories: this.clone(this.state.categories) }; this.set({ scenarios, nameInput: name, selName: name }); this.flash('Lagret «' + name + '»'); }
+  loadScenario(name) { const s = this.state.scenarios[name]; if (!s) return; const dayTypes = s.dayTypes && s.dayTypes.length ? this.clone(s.dayTypes) : ['Hverdag', 'Helg']; const lines = this.normalizeAll(s.lines, dayTypes); const activeDay = dayTypes.includes(this.state.activeDay) ? this.state.activeDay : dayTypes[0]; this.commit({ lines, dayTypes, activeDay, splitDays: !!s.splitDays, categories: (s.categories && s.categories.length) ? this.clone(s.categories) : this.CATS.slice(), groups: s.groups && s.groups.length ? this.clone(s.groups) : this.groupsFromLines(lines), customTasks: this.clone(s.customTasks || []), taskRules: this.clone(s.taskRules || {}), taskOverrides: this.clone(s.taskOverrides || {}), ruleConfig: this.clone(s.ruleConfig || this.defaultRuleConfig()), nameInput: name, selName: name }); this.flash('Hentet «' + name + '»'); }
+  deleteScenario() { const name = this.state.selName; if (!name) return; const scenarios = Object.assign({}, this.state.scenarios); delete scenarios[name]; this.set({ scenarios, selName: '' }); this.flash('Slettet scenario'); }
+  resetDefaults() { this.commit({ lines: this.normalizeAll(this.defaultLines(), ['Hverdag', 'Helg']), dayTypes: ['Hverdag', 'Helg'], activeDay: 'Hverdag', splitDays: false, categories: this.CATS.slice(), groups: this.DEFAULT_GROUPS(), customTasks: [], taskRules: {}, taskOverrides: {}, ruleConfig: this.defaultRuleConfig(), nameInput: '' }); this.flash('Nullstilt til standard'); }
+
+  labelRanges(hours, pred) { const out = []; let s = null; for (let h = 0; h <= 24; h++) { const on = h < 24 && pred(hours[h]); if (on && s === null) s = h; if (!on && s !== null) { out.push(s + '–' + h); s = null; } } return out.length ? out.join(', ') : ''; }
+  presentByHour(lines) { const a = new Array(24).fill(0); lines.forEach(l => l.hours.forEach((v, h) => { if (v === 1) a[h]++; })); return a; }
+  homeByHour(lines) { const a = new Array(24).fill(0); lines.forEach(l => l.hours.forEach((v, h) => { if (v === 2) a[h]++; })); return a; }
+  olByHour(lines) { const a = new Array(24).fill(0); lines.forEach(l => { if (this.maxKey(l) === 'OL') l.hours.forEach((v, h) => { if (v === 1) a[h]++; }); }); return a; }
+
+  computeVulns(lines, tm, rules, rc) {
+    rc = rc || this.defaultRuleConfig();
+    const vulns = [];
+    const holders = {};
+    lines.forEach(l => l.tasks.forEach(tid => { const t = tm[tid]; if (t && t.critical) (holders[tid] = holders[tid] || []).push(l); }));
+    lines.forEach(l => {
+      const crit = l.tasks.map(id => tm[id]).filter(t => t && t.critical);
+      const maxR = this.maxLevel(l).rank;
+      if (rc.belastning.on && l.tasks.length >= rc.belastning.max) vulns.push({ line: l.name, tag: 'BELASTNING', sev: crit.length >= 3 ? 2 : 1, text: 'Én vaktlinje bærer ' + l.tasks.length + ' oppgaver' + (crit.length ? ' (' + crit.length + ' kritiske)' : '') + ' – vurder å fordele.' });
+      if (rc.kompetanse.on && maxR === 1 && crit.length) vulns.push({ line: l.name, tag: 'KOMPETANSE', sev: 2, text: 'Kun LiS1-kompetanse på kritisk oppgave: ' + crit.map(t => t.label).join(', ') + '.' });
+      if (rc.dekning.on && crit.length) {
+        const gap = this.labelRanges(l.hours, v => v === 0);
+        const home = this.labelRanges(l.hours, v => v === 2);
+        if (gap) vulns.push({ line: l.name, tag: 'DEKNING', sev: 1, text: 'Kritisk oppgave uten dekning kl. ' + gap + '.' });
+        if (home) vulns.push({ line: l.name, tag: 'DEKNING', sev: 1, text: 'Kritisk oppgave dekkes kun av hjemmevakt kl. ' + home + ' – utrykningstid tilkommer.' });
+      }
+    });
+    if (rc.backup.on) Object.keys(holders).forEach(tid => { const arr = holders[tid]; if (arr.length === 1) { const l = arr[0]; const opNote = l.opBound ? ' Linjen kan være bundet i operasjon uten backup.' : ''; vulns.push({ line: l.name, tag: 'BACKUP', sev: l.opBound ? 2 : 1, text: 'Ingen backup for «' + tm[tid].label + '» – bæres av kun én vaktlinje.' + opNote }); } });
+    if (rc.minPresent.on) { const viol = new Array(24).fill(false); for (let h = 0; h < 24; h++) { const c = lines.filter(l => this.isLege(l) && l.hours[h] === 1).length; if (c < rc.minPresent.min) viol[h] = true; } const rng = this.labelRanges(viol, v => v); if (rng) vulns.push({ line: 'Hele huset', tag: 'BEMANNING', sev: 2, text: 'Under minimumsbemanning (< ' + rc.minPresent.min + ' til stede) kl. ' + rng + '.' }); }
+    Object.keys(rules || {}).forEach(tid => {
+      const min = rules[tid].min; if (!min) return; const t = tm[tid]; if (!t) return;
+      const viol = new Array(24).fill(false);
+      for (let h = 0; h < 24; h++) { const c = lines.filter(l => l.tasks.includes(tid) && l.hours[h] === 1).length; if (c < min) viol[h] = true; }
+      const rng = this.labelRanges(viol, v => v);
+      if (rng) vulns.push({ line: t.label, tag: 'KRAV', sev: 2, text: 'Krav ≥ ' + min + ' til stede ikke oppfylt kl. ' + rng + '.' });
+    });
+    vulns.sort((a, b) => b.sev - a.sev);
+    return vulns;
+  }
+
+  metricsFor(scn, flt) {
+    flt = flt || {};
+    const dts = scn.dayTypes && scn.dayTypes.length ? scn.dayTypes : ['Hverdag', 'Helg'];
+    const day = dts.includes(this.state.activeDay) ? this.state.activeDay : dts[0];
+    const passF = (l) => (!flt.group || flt.group === 'alle' || l.group === flt.group) && (!flt.comp || flt.comp === 'alle' || (flt.comp === 'LEGER' ? this.isLege(l) : this.hasLevel(l, flt.comp)));
+    const allNorm = this.normalizeAll(scn.lines, dts).filter(passF);
+    const lines = this.resolveDay(allNorm, day, !!scn.splitDays);
+    const tm = this.taskMapFrom(scn.customTasks, scn.taskOverrides);
+    const rc = scn.ruleConfig || this.defaultRuleConfig();
+    const legeLines = lines.filter(l => this.isLege(l));
+    const pres = this.presentByHour(legeLines);
+    const homeArr = this.homeByHour(legeLines);
+    const ol = this.olByHour(lines);
+    // tariff: vakttimer = til stede-timer + hjemmevakt÷4, hverdag kl 17–07 og hele helgedøgnet (kun legelinjer)
+    const r2 = (x) => Math.round(x * 100) / 100;
+    const hvDay = dts.includes('Hverdag') ? 'Hverdag' : dts[0];
+    const heDay = dts.includes('Helg') ? 'Helg' : (dts[1] || dts[0]);
+    const vaktWin = [17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6];
+    const allWin = Array.from({ length: 24 }, (_, i) => i);
+    const wSum = (arr, hs) => hs.reduce((a, h) => a + (arr[h] === 1 ? 1 : (arr[h] === 2 ? 0.25 : 0)), 0);
+    let vaktHverdag = 0, vaktHelg = 0;
+    const inDay = (l, dt) => !scn.splitDays || !l.inDays || l.inDays[dt] !== false;
+    allNorm.filter(l => this.isLege(l)).forEach(l => { if (inDay(l, hvDay)) vaktHverdag += wSum(l.days[hvDay] || [], vaktWin); if (inDay(l, heDay)) vaktHelg += wSum(l.days[heDay] || [], allWin); });
+    // vaktlag med arbeidstid etter kl 20 (aktiv eller hvilende, alle dagtyper)
+    const after20 = [];
+    allNorm.forEach(l => { const hit = dts.some(dt => { const arr = l.days[dt] || []; return [20, 21, 22, 23].some(h => arr[h] > 0); }); if (hit) after20.push(l.name); });
+    const vulns = this.computeVulns(lines, tm, scn.taskRules || {}, rc);
+    const min = Math.min.apply(null, pres), max = Math.max.apply(null, pres);
+    const sorted = pres.slice().sort((a, b) => a - b); const median = sorted[12];
+    const lvlSum = (key) => { let s = 0; lines.forEach(l => { if (this.hasLevel(l, key)) s += l.hours.filter(v => v > 0).length; }); return s; };
+    const nightHours = [23, 0, 1, 2, 3, 4, 5, 6]; const nightMin = Math.min.apply(null, nightHours.map(h => pres[h]));
+    const manH = pres.reduce((a, b) => a + b, 0); const homeH = homeArr.reduce((a, b) => a + b, 0);
+    const holders = {}; lines.forEach(l => l.tasks.forEach(tid => { const t = tm[tid]; if (t && t.critical) (holders[tid] = holders[tid] || []).push(l); }));
+    const noBackup = Object.keys(holders).filter(k => holders[k].length === 1).length;
+    const byTag = {}; vulns.forEach(v => byTag[v.tag] = (byTag[v.tag] || 0) + 1);
+    const taskSet = {}; lines.forEach(l => l.tasks.forEach(t => taskSet[t] = (tm[t] ? tm[t].label : t)));
+    return { lines: lines.length, tasks: lines.reduce((a, l) => a + l.tasks.length, 0), pres, min, max, median, olSum: lvlSum('OL'), lisSum: lvlSum('LiS23'), aksSum: lvlSum('AKS'), splSum: lvlSum('SPL'), nightMin, manH, homeH, noBackup, vulns: vulns.length, vulnHigh: vulns.filter(v => v.sev >= 2).length, byTag, taskSet, vaktHverdag: r2(vaktHverdag), vaktHelg: r2(vaktHelg), after20 };
+  }
+
+  renderVals() {
+    const S = this.state;
+    const tm = this.taskMap();
+    const rc = S.ruleConfig || this.defaultRuleConfig();
+    const dayLines = this.resolveDay(S.lines, S.activeDay, S.splitDays);
+    const view = S.view;
+    const tabOn = 'padding:7px 15px; border-radius:7px; border:0; cursor:pointer; font-weight:600; font-size:12.5px; background:#2f8a6b; color:#fff;';
+    const tabOff = 'padding:7px 15px; border-radius:7px; border:0; cursor:pointer; font-weight:600; font-size:12.5px; background:transparent; color:#8ba69a;';
+    const ghost = (on) => 'padding:6px 11px; border-radius:7px; border:1px solid ' + (on ? '#2f8a6b' : '#2c4239') + '; background:' + (on ? '#183a2e' : 'transparent') + '; color:' + (on ? '#bfe6d5' : '#7f958a') + '; font-size:11.5px; cursor:pointer; white-space:nowrap;';
+    const seg = (on) => 'padding:5px 12px; border-radius:6px; border:0; cursor:pointer; font-size:11.5px; font-weight:600; background:' + (on ? '#fff' : 'transparent') + '; color:' + (on ? '#1f6b57' : '#6a7883') + '; box-shadow:' + (on ? '0 1px 2px rgba(0,0,0,.08)' : 'none') + ';';
+    const iconBtn = (enabled) => 'width:30px; height:30px; border-radius:7px; border:1px solid #2c4239; background:transparent; color:' + (enabled ? '#bfe6d5' : '#4c5f57') + '; font-size:15px; cursor:' + (enabled ? 'pointer' : 'default') + ';';
+
+    const levelChip = (lvl, extra) => { const L = this.LEVELS[lvl] || this.LEVELS.LiS1; return 'display:inline-flex; align-items:center; padding:3px 9px; border-radius:20px; font-size:11px; font-weight:600; background:' + L.bg + '; color:' + L.fg + ';' + (extra || ''); };
+    const levelLabel = (lv) => this.LEVELS[lv.lvl].label + (lv.fag ? ' · ' + lv.fag : '');
+    const cellBg = (st, L) => st === 1 ? L.bg : (st === 2 ? 'repeating-linear-gradient(45deg,' + L.bg + ',' + L.bg + ' 3px,#eef4f1 3px,#eef4f1 6px)' : '#e9edeb');
+    const stateName = (s) => s === 1 ? 'til stede' : (s === 2 ? 'på hjemmevakt' : 'ikke dekket');
+
+    // library with coverage counts + rules
+    const q = (S.search || '').toLowerCase();
+    const allTasks = this.effectiveTasks(S.customTasks, S.taskOverrides);
+    const countFor = (tid) => dayLines.filter(l => l.tasks.includes(tid)).length;
+    const CATS = this.effectiveCats();
+    const libraryCats = CATS.map(cn => ({
+      name: cn,
+      tasks: allTasks.filter(t => t.cat === cn && (!q || t.label.toLowerCase().includes(q))).map(t => {
+        const cnt = countFor(t.id); const rule = S.taskRules[t.id];
+        return {
+          label: t.label,
+          chipStyle: 'display:flex; align-items:center; gap:6px; padding:7px 9px; border-radius:8px; border:1px solid #dde3e6; background:#fff; font-size:12px; color:#2a3742;',
+          dotStyle: 'flex:0 0 auto; width:7px; height:7px; border-radius:50%; background:' + (t.critical ? '#b23b3b' : '#c3ccd2') + ';',
+          countLabel: cnt ? '×' + cnt : '0',
+          countStyle: 'flex:0 0 auto; font-size:10px; font-weight:700; font-family:\'IBM Plex Mono\',monospace; padding:1px 6px; border-radius:10px; background:' + (cnt ? '#e2efe8' : '#f2dede') + '; color:' + (cnt ? '#2f8a6b' : '#b23b3b') + ';',
+          ruleLabel: rule ? '≥' + rule.min : 'krav',
+          ruleStyle: 'flex:0 0 auto; font-size:10px; font-weight:700; padding:2px 6px; border-radius:6px; cursor:pointer; border:1px solid ' + (rule ? '#e6c07a' : '#d7dde1') + '; background:' + (rule ? '#fbeecd' : '#f4f6f7') + '; color:' + (rule ? '#8a6a2e' : '#9aa6ad') + ';',
+          onRule: () => this.cycleRule(t.id),
+          onDragStart: (e) => { this.dragged = { type: 'task', taskId: t.id }; try { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'copy'; } catch (x) {} },
+        };
+      }),
+    })).filter(c => c.tasks.length);
+
+    // vulnerabilities (current)
+    const vulnsAll = this.computeVulns(dayLines, tm, S.taskRules, rc);
+    const vulnByLine = {}; vulnsAll.forEach(v => { (vulnByLine[v.line] = vulnByLine[v.line] || []).push(v); });
+
+    const buildLine = (l) => {
+      const maxL = this.maxLevel(l);
+      const tasks = l.tasks.map(id => { const t = tm[id]; if (!t) return null; return {
+        label: t.label,
+        style: 'display:inline-flex; align-items:center; gap:6px; padding:5px 9px; border-radius:7px; font-size:12px; cursor:grab; background:' + (t.critical ? '#fbeeee' : '#eef2f0') + '; border:1px solid ' + (t.critical ? '#eccac9' : '#dbe3df') + '; color:#2a3742;',
+        dotStyle: 'width:6px; height:6px; border-radius:50%; background:' + (t.critical ? '#b23b3b' : '#93a29a') + ';',
+        onDragStart: (e) => { this.dragged = { type: 'move', taskId: id, from: l.id }; try { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} },
+        remove: () => this.removeTask(l.id, id),
+      }; }).filter(Boolean);
+      return { maxL, tasks };
+    };
+    const typeInfo = (l) => { const p = l.hours.filter(v => v === 1).length, h = l.hours.filter(v => v === 2).length; let label = 'ikke satt', col = '#9aa6ad'; if (p && h) { label = 'tilstede + hjemmevakt'; col = '#7c8a93'; } else if (p) { label = 'tilstedevakt'; col = '#2f8a6b'; } else if (h) { label = 'hjemmevakt'; col = '#b07a2e'; } if (l.opBound) label += ' · op-bundet'; return { label, col }; };
+    const coverageText = (l) => { const pres = this.labelRanges(l.hours, v => v === 1); const home = this.labelRanges(l.hours, v => v === 2); const parts = []; if (pres) parts.push('Til stede kl. ' + pres); if (home) parts.push('hjemmevakt kl. ' + home); return parts.length ? parts.join(' · ') : 'Ingen dekning'; };
+
+    // build a full board-line display object
+    const boardLine = (l, color) => {
+      const b = buildLine(l);
+      const ti = typeInfo(l);
+      const cells = l.hours.map((st, h) => ({ cycle: () => this.cycleHour(l.id, h), title: 'kl ' + h + ' – ' + stateName(st) + ' (klikk for å endre)', miniStyle: 'flex:1 1 auto; cursor:pointer; background:' + cellBg(st, b.maxL) + ';' }));
+      const lv = vulnByLine[l.name] || [];
+      const badges = lv.length ? [{ label: '▲ ' + lv.length, style: 'display:inline-flex; align-items:center; padding:2px 8px; border-radius:20px; font-size:10px; font-weight:700; background:#f6dede; color:#b23b3b;' }] : [];
+      const pres = l.hours.filter(v => v === 1).length, home = l.hours.filter(v => v === 2).length;
+      return {
+        name: l.name, onName: (e) => this.renameLine(l.id, e.target.value), remove: () => this.removeLine(l.id),
+        group: l.group, onGroup: (e) => this.setLineGroup(l.id, e.target.value),
+        typeLabel: ti.label, typeStyle: 'font-size:10px; color:' + ti.col + '; font-family:\'IBM Plex Mono\',monospace;',
+        dayChips: S.splitDays ? this.state.dayTypes.map(dt => { const src = this.state.lines.find(x => x.id === l.id); const on = !src.inDays || src.inDays[dt] !== false; return { label: dt, toggle: () => this.toggleLineDay(l.id, dt), title: on ? 'Linjen finnes på ' + dt + ' — klikk for å fjerne' : 'Linjen finnes ikke på ' + dt + ' — klikk for å legge til', style: 'padding:2px 8px; border-radius:10px; font-size:9.5px; font-weight:700; cursor:pointer; border:1px solid ' + (on ? '#2f8a6b' : '#d7dde1') + '; background:' + (on ? '#e6f2ec' : '#f7f9fa') + '; color:' + (on ? '#1f6b57' : '#9aa6ad') + (on ? '' : '; text-decoration:line-through') + ';' }; }) : [],
+        cardStyle: 'display:flex; align-items:stretch; padding:13px 15px; background:#fff; border:1px solid #dde3e6; border-radius:11px; box-shadow:0 1px 2px rgba(20,40,30,.04); border-left:4px solid ' + (lv.length ? '#d98b4a' : color) + '; position:relative;',
+        levels: l.levels.map((x, i) => { const LV = this.LEVELS[x.lvl] || this.LEVELS.LiS1; return { lvl: x.lvl, lvlLabel: LV.label, fag: x.fag || '', selStyle: 'appearance:none; -webkit-appearance:none; border:0; border-radius:20px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; background:' + LV.bg + '; color:' + LV.fg + ';', onSet: (e) => this.setLevel(l.id, i, e.target.value), onFag: (e) => this.setFag(l.id, i, e.target.value), remove: () => this.removeLevel(l.id, i) }; }),
+        addLevel: () => this.addLevel(l.id),
+        cells, coverageText: coverageText(l),
+        hoursTotal: String(Math.round((pres + home * 0.25) * 100) / 100), hoursTitle: pres + ' t til stede + ' + home + ' t hjemmevakt ÷4 (' + (Math.round(home * 25) / 100) + ') = ' + (Math.round((pres + home * 0.25) * 100) / 100) + ' t vektet',
+        badges, hasTasks: b.tasks.length > 0, noTasks: b.tasks.length === 0, tasks: b.tasks,
+        dropStyle: 'min-height:44px; border:1.5px dashed ' + (b.tasks.length ? '#dbe3df' : '#c8d2cd') + '; border-radius:9px; padding:7px; background:' + (b.tasks.length ? '#fbfcfc' : '#f6f8f7') + ';',
+        onDrop: (e) => { e.preventDefault(); const d = this.dragged; if (!d) return; if (d.type === 'task') this.assign(l.id, d.taskId); else if (d.type === 'move') this.moveTask(d.taskId, d.from, l.id); this.dragged = null; },
+      };
+    };
+
+    // filter
+    const passFilter = (l) => S.compFilter === 'alle' || this.hasLevel(l, S.compFilter);
+    const visibleLines = dayLines.filter(passFilter);
+
+    // board groups (by gruppe or kompetanse)
+    let boardGroups;
+    if (S.groupBy === 'kompetanse') {
+      boardGroups = this.LEVEL_ORDER.map(key => { const L = this.LEVELS[key]; const gl = visibleLines.filter(l => this.maxKey(l) === key); return {
+        name: L.full, editable: false, readonly: true, sectionStyle: 'margin-bottom:20px; border-left:3px solid ' + L.bg + '; padding-left:12px;', dotStyle: 'width:10px; height:10px; border-radius:2px; background:' + L.bg + ';', countLabel: gl.length + ' linjer', lines: gl.map(l => boardLine(l, L.bg)),
+      }; }).filter(g => g.lines.length);
+    } else {
+      boardGroups = S.groups.map(gname => { const color = this.groupColor(gname); const gl = visibleLines.filter(l => l.group === gname); return {
+        name: gname, editable: true, readonly: false, sectionStyle: 'margin-bottom:20px; border-left:3px solid ' + color + '; padding-left:12px;', dotStyle: 'width:10px; height:10px; border-radius:2px; background:' + color + ';', countLabel: gl.length + ' linjer',
+        onRename: (e) => this.renameGroup(gname, e.target.value), onDelete: () => this.deleteGroup(gname), onAddLine: () => this.addLine(gname),
+        lines: gl.map(l => boardLine(l, color)),
+      }; });
+    }
+
+    // KPI strip (active day) — lege-tall teller kun legelinjer
+    const legeDayLines = dayLines.filter(l => this.isLege(l));
+    const pres = this.presentByHour(legeDayLines); const ol = this.olByHour(dayLines);
+    const minP = Math.min.apply(null, pres), maxP = Math.max.apply(null, pres);
+    const minH = pres.indexOf(minP), maxH = pres.indexOf(maxP);
+    const nightSet = [23, 0, 1, 2, 3, 4, 5, 6]; const nightMinP = Math.min.apply(null, nightSet.map(h => pres[h]));
+    const kpiBox = 'flex:1 1 150px; min-width:150px; padding:11px 14px; background:#fff; border:1px solid #dde3e6; border-radius:10px;';
+    const kpis = [
+      { label: 'Leger til stede (' + S.activeDay + ')', value: minP + '–' + maxP, sub: 'min kl. ' + minH + ' · maks kl. ' + maxH, style: kpiBox },
+      { label: 'Natt-bemanning', value: String(nightMinP), sub: 'min til stede kl. 23–06', style: kpiBox },
+      { label: 'Overlege-dekning', value: ol.filter(x => x > 0).length + '/24 t', sub: 'timer med ≥1 OL til stede', style: kpiBox },
+      { label: 'Sårbarheter', value: String(vulnsAll.length), sub: vulnsAll.filter(v => v.sev >= 2).length + ' av høy alvorlighet', style: kpiBox + 'border-left:4px solid ' + (vulnsAll.filter(v => v.sev >= 2).length ? '#b23b3b' : (vulnsAll.length ? '#d98b4a' : '#2f8a6b')) + ';' },
+    ];
+
+    // timeline
+    const hourHeaders = Array.from({ length: 24 }, (_, h) => ({ label: String(h), style: 'text-align:center; padding:8px 0; font-size:10px; font-family:\'IBM Plex Mono\',monospace; color:' + ((h >= 8 && h < 17) ? '#2a3742' : '#9aa6ad') + '; border-left:1px solid #eef2f4; background:' + ((h >= 8 && h < 17) ? '#eef5f1' : 'transparent') + ';' }));
+
+    const rowH = (this.props.kompakteRader ?? false) ? 26 : 36;
+    const tlLineObj = (l) => { const b = buildLine(l); const lv = vulnByLine[l.name] || []; const cells = l.hours.map((st, h) => ({ cycle: () => this.cycleHour(l.id, h), title: l.name + ' · kl ' + h + ' – ' + stateName(st) + ' (klikk for å endre)', cellStyle: 'height:100%; min-height:' + rowH + 'px; cursor:pointer; border-left:1px solid #eef2f4; background:' + cellBg(st, b.maxL) + ';' })); const summ = l.tasks.map(id => tm[id]).filter(Boolean).map(t => t.label.replace(/\s*\(.*\)/, '')).join(' · '); return {
+      name: l.name, rowStyle: 'display:grid; grid-template-columns:238px repeat(24, 1fr); border-top:1px solid #edf1f3; min-height:' + rowH + 'px;' + (lv.length ? ' background:#fdf7f2;' : ''),
+      levels: l.levels.map(x => ({ label: levelLabel(x), smallStyle: levelChip(x.lvl, ' padding:1px 7px; font-size:10px;') })),
+      hasVuln: lv.length > 0, vulnTitle: lv.map(v => v.text).join('\n'), hasTasks: l.tasks.length > 0, taskSummary: summ, cells,
+      onDrop: (e) => { e.preventDefault(); const d = this.dragged; if (!d) return; if (d.type === 'task') this.assign(l.id, d.taskId); else if (d.type === 'move') this.moveTask(d.taskId, d.from, l.id); this.dragged = null; },
+    }; };
+
+    let tlGroups;
+    if (S.groupBy === 'kompetanse') {
+      tlGroups = this.LEVEL_ORDER.map(key => { const L = this.LEVELS[key]; const gl = visibleLines.filter(l => this.maxKey(l) === key); return { name: L.full, countLabel: gl.length + ' linjer', headerStyle: 'grid-column:1 / -1; padding:6px 12px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#fff; background:' + L.bg + '; display:flex; align-items:center; gap:8px;', dotStyle: 'width:8px; height:8px; border-radius:2px; background:rgba(255,255,255,.7);', lines: gl.map(tlLineObj) }; }).filter(g => g.lines.length);
+    } else {
+      tlGroups = S.groups.map(gname => { const color = this.groupColor(gname); const gl = visibleLines.filter(l => l.group === gname); return { name: gname, countLabel: gl.length + ' linjer', headerStyle: 'grid-column:1 / -1; padding:6px 12px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#fff; background:' + color + '; display:flex; align-items:center; gap:8px;', dotStyle: 'width:8px; height:8px; border-radius:2px; background:rgba(255,255,255,.7);', lines: gl.map(tlLineObj) }; });
+    }
+
+    const totalsPresent = pres.map((count, h) => { let bg = '#f2f5f6', col = '#3a4a54'; if (count <= 2) { bg = '#f6dede'; col = '#b23b3b'; } else if (count <= 4) { bg = '#fbeecd'; col = '#9a6a12'; } return { count: String(count), title: count + ' vaktlinjer fysisk til stede kl ' + h, style: 'text-align:center; padding:7px 0; font-size:11px; font-weight:600; font-family:\'IBM Plex Mono\',monospace; border-left:1px solid #e6ebe9; background:' + bg + '; color:' + col + ';' }; });
+    const homeArr = this.homeByHour(legeDayLines);
+    const totalsHome = homeArr.map((count, h) => ({ count: count ? String(count) : '·', title: count + ' vaktlinjer på hjemmevakt kl ' + h, style: 'text-align:center; padding:7px 0; font-size:11px; font-weight:500; font-family:\'IBM Plex Mono\',monospace; border-left:1px solid #eee3d6; color:' + (count ? '#8a6a2e' : '#c9beb0') + ';' }));
+
+    // task rows (Oppgaver mode) — cells colored by COUNT (blue quantitative scale), not competence
+    const assignedIds = {}; dayLines.forEach(l => l.tasks.forEach(t => assignedIds[t] = true));
+    const taskRows = CATS.map(cn => {
+      const rows = allTasks.filter(t => t.cat === cn && assignedIds[t.id]).map(t => {
+        const rule = S.taskRules[t.id]; const min = rule ? rule.min : 0;
+        const cells = Array.from({ length: 24 }, (_, h) => {
+          const c = dayLines.filter(l => l.tasks.includes(t.id) && l.hours[h] === 1).length;
+          const home = dayLines.filter(l => l.tasks.includes(t.id) && l.hours[h] === 2).length;
+          let bg = '#fafbfb', col = '#c3ccd2', label = '·';
+          if (c > 0) { if (c >= 3) { bg = '#2c5f92'; col = '#fff'; } else if (c === 2) { bg = '#8fb4d8'; col = '#12314d'; } else { bg = '#dce8f4'; col = '#294a68'; } label = String(c); }
+          else if (home > 0) { bg = 'repeating-linear-gradient(45deg,#e6c07a,#e6c07a 3px,#faf3e2 3px,#faf3e2 6px)'; col = '#8a6a2e'; label = String(home); }
+          if (min && c < min) { bg = '#e5484d'; col = '#fff'; label = String(c); }
+          return { label, title: t.label + ' · kl ' + h + ': ' + c + ' til stede' + (home ? (', ' + home + ' hjemmevakt') : '') + (min ? (' (krav ≥' + min + ')') : ''), style: 'display:flex; align-items:center; justify-content:center; min-height:32px; font-size:10px; font-weight:600; font-family:\'IBM Plex Mono\',monospace; border-left:1px solid #eef2f4; background:' + bg + '; color:' + col + ';' };
+        });
+        return { label: t.label, dotStyle: 'flex:0 0 auto; width:7px; height:7px; border-radius:50%; background:' + (t.critical ? '#b23b3b' : '#c3ccd2') + ';', hasRule: !!min, ruleLabel: '≥' + min, rowStyle: 'display:grid; grid-template-columns:238px repeat(24, 1fr); border-top:1px solid #edf1f3; min-height:32px;', cells };
+      });
+      return { name: cn, rows, headerStyle: 'grid-column:1 / -1; padding:6px 12px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6a7883; background:#eef2f4;' };
+    }).filter(g => g.rows.length);
+
+    // compare — «Nåværende» er alltid tilgjengelig
+    const CURRENT = '__current__';
+    const currentScn = { lines: S.lines, groups: S.groups, customTasks: S.customTasks, taskRules: S.taskRules, taskOverrides: S.taskOverrides, ruleConfig: S.ruleConfig, dayTypes: S.dayTypes, splitDays: S.splitDays };
+    const names = Object.keys(S.scenarios);
+    const cmpOptions = [{ key: CURRENT, label: 'Nåværende (ikke lagret)' }].concat(names.map(n => ({ key: n, label: n })));
+    const getScn = (key) => key === CURRENT ? currentScn : S.scenarios[key];
+    const cmpReady = view === 'sammenlign';
+    let cmpA = S.cmpA || CURRENT, cmpB = S.cmpB || names[0] || CURRENT;
+    if (cmpA !== CURRENT && names.indexOf(cmpA) < 0) cmpA = CURRENT;
+    if (cmpB !== CURRENT && names.indexOf(cmpB) < 0) cmpB = names[0] || CURRENT;
+    const cmpFlt = { group: S.cmpGroup || 'alle', comp: S.cmpComp || 'alle' };
+    const groupUnion = Array.from(new Set([].concat((getScn(cmpA) || {}).groups || [], (getScn(cmpB) || {}).groups || [])));
+    let cmpRows = [], cmpBarA = [], cmpBarB = [], cmpDiff = [], cmpTags = [], cmpOnlyA = '—', cmpOnlyB = '—', cmpNoTags = true, cmpAfterA = '—', cmpAfterB = '—';
+    if (cmpReady) {
+      const mA = this.metricsFor(getScn(cmpA), cmpFlt); const mB = this.metricsFor(getScn(cmpB), cmpFlt);
+      const delta = (a, b, inv) => { const d = Math.round((b - a) * 100) / 100; const good = inv ? d < 0 : d > 0; const bad = inv ? d > 0 : d < 0; const col = d === 0 ? '#8a97a0' : (good ? '#1f8a5b' : (bad ? '#b23b3b' : '#5b6b78')); return { txt: (d > 0 ? '+' : '') + d, style: 'padding:9px 14px; font-size:13px; font-weight:700; border-bottom:1px solid #eef2f4; border-left:1px solid #eef2f4; color:' + col + ';' }; };
+      const dRows = [
+        { label: 'Vaktlinjer', a: mA.lines, b: mB.lines, d: delta(mA.lines, mB.lines) },
+        { label: 'Tildelte oppgaver', a: mA.tasks, b: mB.tasks, d: delta(mA.tasks, mB.tasks) },
+        { label: 'Leger til stede (min)', a: mA.min, b: mB.min, d: delta(mA.min, mB.min) },
+        { label: 'Leger til stede (maks)', a: mA.max, b: mB.max, d: delta(mA.max, mB.max) },
+        { label: 'Natt-bemanning (min kl. 23–06)', a: mA.nightMin, b: mB.nightMin, d: delta(mA.nightMin, mB.nightMin) },
+        { label: 'Lege-timer til stede (sum)', a: mA.manH, b: mB.manH, d: delta(mA.manH, mB.manH) },
+        { label: 'Hjemmevakt-timer (sum — ikke justert 1:4, alle timer med hjemmevakt telt)', a: mA.homeH, b: mB.homeH, d: delta(mA.homeH, mB.homeH) },
+        { label: 'Vakttimer hverdag kl 17–07 (tariff, hj.vakt ÷4)', a: mA.vaktHverdag, b: mB.vaktHverdag, d: delta(mA.vaktHverdag, mB.vaktHverdag, true) },
+        { label: 'Vakttimer helg pr. døgn (tariff, hj.vakt ÷4)', a: mA.vaktHelg, b: mB.vaktHelg, d: delta(mA.vaktHelg, mB.vaktHelg, true) },
+        { label: 'Vaktlag med arbeidstid etter kl 20', a: mA.after20.length, b: mB.after20.length, d: delta(mA.after20.length, mB.after20.length, true) },
+        { label: 'Overlege-timer på vakt (sum)', a: mA.olSum, b: mB.olSum, d: delta(mA.olSum, mB.olSum) },
+        { label: 'LiS2/3-timer på vakt (sum)', a: mA.lisSum, b: mB.lisSum, d: delta(mA.lisSum, mB.lisSum) },
+        { label: 'AKS-timer på vakt (sum)', a: mA.aksSum, b: mB.aksSum, d: delta(mA.aksSum, mB.aksSum) },
+        { label: 'Sykepleier-timer på vakt (sum)', a: mA.splSum, b: mB.splSum, d: delta(mA.splSum, mB.splSum) },
+        { label: 'Kritiske oppgaver uten backup', a: mA.noBackup, b: mB.noBackup, d: delta(mA.noBackup, mB.noBackup, true) },
+        { label: 'Sårbarheter totalt', a: mA.vulns, b: mB.vulns, d: delta(mA.vulns, mB.vulns, true) },
+        { label: 'Sårbarheter (høy)', a: mA.vulnHigh, b: mB.vulnHigh, d: delta(mA.vulnHigh, mB.vulnHigh, true) },
+      ];
+      cmpRows = dRows.map(r => ({ label: r.label, a: String(r.a), b: String(r.b), delta: r.d.txt, deltaStyle: r.d.style }));
+      const tagList = ['KRAV', 'BEMANNING', 'KOMPETANSE', 'BACKUP', 'DEKNING', 'BELASTNING'];
+      const usedTags = tagList.filter(t => (mA.byTag[t] || 0) || (mB.byTag[t] || 0));
+      cmpNoTags = usedTags.length === 0;
+      cmpTags = usedTags.map(t => { const a = mA.byTag[t] || 0, b = mB.byTag[t] || 0; const d = b - a; const col = d === 0 ? '#8a97a0' : (d < 0 ? '#1f8a5b' : '#b23b3b'); return { tag: t, a: String(a), b: String(b), delta: (d > 0 ? '+' : '') + d, tagStyle: 'display:inline-block; padding:2px 7px; border-radius:5px; font-size:9px; font-weight:700; letter-spacing:.4px; background:#59636b; color:#fff;', deltaStyle: 'min-width:26px; text-align:right; font-family:\'IBM Plex Mono\',monospace; font-weight:700; color:' + col + ';' }; });
+      const onlyA = Object.keys(mA.taskSet).filter(k => !mB.taskSet[k]).map(k => mA.taskSet[k]);
+      const onlyB = Object.keys(mB.taskSet).filter(k => !mA.taskSet[k]).map(k => mB.taskSet[k]);
+      cmpOnlyA = onlyA.length ? onlyA.join(', ') : '—';
+      cmpOnlyB = onlyB.length ? onlyB.join(', ') : '—';
+      cmpAfterA = mA.after20.length ? mA.after20.join(', ') : '—';
+      cmpAfterB = mB.after20.length ? mB.after20.join(', ') : '—';
+      const barCell = (v) => { let bg = '#f2f5f6', col = '#3a4a54'; if (v <= 2) { bg = '#f6dede'; col = '#b23b3b'; } else if (v <= 4) { bg = '#fbeecd'; col = '#9a6a12'; } return 'text-align:center; padding:8px 0; font-size:11px; font-weight:600; font-family:\'IBM Plex Mono\',monospace; border-left:1px solid #eef2f4; background:' + bg + '; color:' + col + ';'; };
+      cmpBarA = mA.pres.map((v, h) => ({ count: String(v), title: 'A kl ' + h + ': ' + v + ' til stede', style: barCell(v) }));
+      cmpBarB = mB.pres.map((v, h) => ({ count: String(v), title: 'B kl ' + h + ': ' + v + ' til stede', style: barCell(v) }));
+      cmpDiff = mA.pres.map((v, h) => { const d = mB.pres[h] - v; const bg = d > 0 ? '#e2efe8' : (d < 0 ? '#f6dede' : 'transparent'); const col = d > 0 ? '#1f8a5b' : (d < 0 ? '#b23b3b' : '#b9c2c8'); return { label: d === 0 ? '·' : ((d > 0 ? '+' : '') + d), title: 'kl ' + h + ': B−A = ' + d, style: 'text-align:center; padding:8px 0; font-size:11px; font-weight:700; font-family:\'IBM Plex Mono\',monospace; border-left:1px solid #eef2f4; background:' + bg + '; color:' + col + ';' }; });
+    }
+
+    const sevTag = (sev) => sev >= 2 ? 'display:inline-block; padding:2px 7px; border-radius:5px; font-size:9px; font-weight:700; letter-spacing:.4px; background:#b23b3b; color:#fff;' : 'display:inline-block; padding:2px 7px; border-radius:5px; font-size:9px; font-weight:700; letter-spacing:.4px; background:#e6c07a; color:#5c4310;';
+    const vulnerabilities = vulnsAll.map(v => ({ line: v.line, tag: v.tag, text: v.text, tagStyle: sevTag(v.sev), cardStyle: 'padding:10px 11px; margin-bottom:8px; background:#fff; border:1px solid #ecdfd7; border-left:3px solid ' + (v.sev >= 2 ? '#b23b3b' : '#d98b4a') + '; border-radius:9px; animation:vk-pop .18s ease;' }));
+    const ruleControls = [
+      { key: 'belastning', label: 'Belastning: flagg ved ≥ N oppgaver på én linje', on: rc.belastning.on, hasNum: true, num: String(rc.belastning.max) },
+      { key: 'minPresent', label: 'Minimumsbemanning: under N leger til stede pr. time', on: rc.minPresent.on, hasNum: true, num: String(rc.minPresent.min) },
+      { key: 'kompetanse', label: 'LiS1 alene om kritisk oppgave', on: rc.kompetanse.on, hasNum: false, num: '' },
+      { key: 'backup', label: 'Kritisk oppgave uten backup (kun én linje)', on: rc.backup.on, hasNum: false, num: '' },
+      { key: 'dekning', label: 'Kritisk oppgave uten dekning / kun hjemmevakt', on: rc.dekning.on, hasNum: false, num: '' },
+    ].map(r => ({ label: r.label, on: r.on, hasNum: r.hasNum, num: r.num, onToggle: () => this.toggleRule(r.key), onNum: (e) => this.setRuleParam(r.key, e.target.value) }));
+
+    // task editor page (Oppgaveliste)
+    const hiddenCount = Object.keys(S.taskOverrides || {}).filter(k => S.taskOverrides[k].hidden).length;
+    const editorCats = CATS.map(cn => ({
+      name: cn,
+      onRenameCat: () => this.renameCategory(cn),
+      onDeleteCat: () => this.deleteCategory(cn),
+      rows: allTasks.filter(t => t.cat === cn).map(t => {
+        const cnt = countFor(t.id); const rule = S.taskRules[t.id];
+        return {
+          label: t.label, desc: t.desc || '',
+          onLabel: (e) => this.editTask(t.id, { label: e.target.value }),
+          onDesc: (e) => this.editTask(t.id, { desc: e.target.value }),
+          cat: t.cat, onCat: (e) => this.editTask(t.id, { cat: e.target.value }, true),
+          critical: !!t.critical, onCrit: (e) => this.editTask(t.id, { critical: e.target.checked }, true),
+          ruleLabel: rule ? '≥' + rule.min : 'krav', onRule: () => this.cycleRule(t.id),
+          ruleStyle: 'font-size:10px; font-weight:700; padding:3px 8px; border-radius:6px; cursor:pointer; border:1px solid ' + (rule ? '#e6c07a' : '#d7dde1') + '; background:' + (rule ? '#fbeecd' : '#f4f6f7') + '; color:' + (rule ? '#8a6a2e' : '#9aa6ad') + ';',
+          countLabel: cnt ? '×' + cnt : '0',
+          countStyle: 'font-size:10px; font-weight:700; font-family:\'IBM Plex Mono\',monospace; padding:2px 7px; border-radius:10px; text-align:center; background:' + (cnt ? '#e2efe8' : '#f2dede') + '; color:' + (cnt ? '#2f8a6b' : '#b23b3b') + ';',
+          onDelete: () => this.deleteTask(t.id),
+        };
+      }),
+    })).filter(c => c.rows.length);
+
+    // body grid
+    const showLib = S.libOpen && view !== 'sammenlign' && view !== 'oppgliste';
+    const showVuln = S.vulnOpen && view !== 'sammenlign' && view !== 'oppgliste';
+    let cols = 'minmax(0,1fr)';
+    if (showLib && showVuln) cols = '280px minmax(0,1fr) 320px'; else if (showLib) cols = '280px minmax(0,1fr)'; else if (showVuln) cols = 'minmax(0,1fr) 320px';
+    const bodyGridStyle = 'flex:1 1 auto; display:grid; grid-template-columns:' + cols + '; min-height:0;';
+
+    return {
+      setTavle: () => this.set({ view: 'tavle' }), setTid: () => this.set({ view: 'tidslinje' }), setCmp: () => this.set({ view: 'sammenlign' }), setOpgL: () => this.set({ view: 'oppgliste' }),
+      tabTavleStyle: view === 'tavle' ? tabOn : tabOff, tabTidStyle: view === 'tidslinje' ? tabOn : tabOff, tabCmpStyle: view === 'sammenlign' ? tabOn : tabOff, tabOpgLStyle: view === 'oppgliste' ? tabOn : tabOff,
+      isTavle: view === 'tavle', isTid: view === 'tidslinje', isCmp: view === 'sammenlign', isOpgL: view === 'oppgliste',
+      editorCats, hasHidden: hiddenCount > 0, hiddenLabel: hiddenCount + ' skjulte standardoppgaver', restoreHidden: () => this.restoreHidden(),
+      levelOpts: this.LEVEL_ORDER.map(k => ({ key: k, label: this.LEVELS[k].label })),
+      cmpAfterA, cmpAfterB,
+
+      dayTabs: S.dayTypes.map((dt, i) => ({ name: dt, onClick: () => this.setActiveDay(dt), onRename: () => this.renameDayType(dt), tabTitle: dt === S.activeDay ? 'Aktiv dagtype — dobbeltklikk for å endre navn' : 'Vis ' + dt, showEdit: dt === S.activeDay, showRemove: dt === S.activeDay && S.dayTypes.length > 1, onRemove: () => this.removeDayType(dt), style: 'padding:4px 11px; border-radius:6px; border:0; cursor:pointer; font-weight:600; font-size:12px; background:' + (dt === S.activeDay ? '#2f8a6b' : 'transparent') + '; color:' + (dt === S.activeDay ? '#fff' : '#8ba69a') + ';' })),
+      addDayType: () => this.addDayType(),
+      splitOn: S.splitDays, toggleSplit: () => this.toggleSplit(),
+      activeDayLabel: S.activeDay,
+      cmpDayLabel: 'Dagtype: ' + S.activeDay + ' (bytt øverst i verktøylinjen)',
+      isTlOppgaverLegend: S.tlMode === 'oppgaver' && (this.props.visForklaring ?? true), isTlLinjerLegend: S.tlMode === 'linjer' && (this.props.visForklaring ?? true),
+      showKpi: this.props.visKpi ?? true,
+      showLegend: this.props.visForklaring ?? true,
+
+      undo: () => this.undo(), redo: () => this.redo(), undoStyle: iconBtn(this.past.length > 0), redoStyle: iconBtn(this.future.length > 0),
+      toggleLib: () => this.set({ libOpen: !S.libOpen }), toggleVuln: () => this.set({ vulnOpen: !S.vulnOpen }),
+      libBtnStyle: ghost(S.libOpen), vulnBtnStyle: ghost(S.vulnOpen), bodyGridStyle, showLib, showVuln,
+
+      nameInput: S.nameInput, onNameInput: (e) => this.setState({ nameInput: e.target.value }), saveScenario: () => this.saveScenario(),
+      scenarioNames: names, selName: S.selName, onSelScenario: (e) => { const v = e.target.value; this.setState({ selName: v }); if (v) this.loadScenario(v); },
+      deleteScenario: () => this.deleteScenario(), resetDefaults: () => this.resetDefaults(),
+
+      search: S.search, onSearch: (e) => this.setState({ search: e.target.value }), libraryCats,
+      customLabel: S.customLabel, onCustomLabel: (e) => this.setState({ customLabel: e.target.value }),
+      customCrit: S.customCrit, onCustomCrit: (e) => this.setState({ customCrit: e.target.checked }),
+      customCat: S.customCat, onCustomCat: (e) => this.setState({ customCat: e.target.value }), catNames: CATS,
+      addCategory: () => this.addCategory(),
+      addCustomTask: () => this.addCustomTask(),
+
+      groupByGruppe: () => this.set({ groupBy: 'gruppe' }), groupByKomp: () => this.set({ groupBy: 'kompetanse' }),
+      gbGruppeStyle: seg(S.groupBy === 'gruppe'), gbKompStyle: seg(S.groupBy === 'kompetanse'),
+      compFilter: S.compFilter, onCompFilter: (e) => this.set({ compFilter: e.target.value }),
+      showGroupAdd: S.groupBy === 'gruppe',
+      kpis, boardGroups, groupOptions: S.groups, addGroup: () => this.addGroup(), dragOver: (e) => e.preventDefault(),
+
+      tlLinjer: () => this.set({ tlMode: 'linjer' }), tlOppgaver: () => this.set({ tlMode: 'oppgaver' }),
+      tlLinjerStyle: seg(S.tlMode === 'linjer'), tlOppgaverStyle: seg(S.tlMode === 'oppgaver'),
+      isTlLinjer: S.tlMode === 'linjer', isTlOppgaver: S.tlMode === 'oppgaver',
+      tlHint: S.tlMode === 'linjer' ? 'Klikk i rutenettet: ikke dekket → til stede → hjemmevakt. Dra oppgaver på navnet.' : 'Tall = antall til stede som dekker oppgaven. Rødt = under krav.',
+      tlCorner: S.tlMode === 'linjer' ? 'Vaktlinje / time' : 'Oppgave / time',
+      hourHeaders, tlGroups, totalsPresent, totalsHome, taskRows, noTaskRows: taskRows.length === 0,
+      tlSum: S.tlSum || 'ANDRE', onTlSum: (e) => this.set({ tlSum: e.target.value }),
+      tlSumOptions: [{ key: 'ANDRE', label: 'Annet helsepersonell' }, { key: 'AKS', label: 'AKS' }, { key: 'SPL', label: 'Sykepleiere' }, { key: 'HSEK', label: 'Helsesekretærer' }, { key: 'HFA', label: 'Helsefagarbeidere' }, { key: 'ALLE', label: 'Alle yrkesgrupper' }, { key: 'OL', label: 'Overleger' }, { key: 'LiS23', label: 'LiS2/3' }, { key: 'LiS1', label: 'LiS1' }],
+      totalsExtra: (() => { const key = S.tlSum || 'ANDRE'; const f = key === 'ALLE' ? (() => true) : (key === 'ANDRE' ? ((l) => !this.isLege(l)) : ((l) => this.hasLevel(l, key))); const arr = this.presentByHour(dayLines.filter(f)); return arr.map((count, h) => ({ count: count ? String(count) : '·', title: count + ' til stede kl ' + h + ' (valgt sum)', style: 'text-align:center; padding:7px 0; font-size:11px; font-weight:600; font-family:\'IBM Plex Mono\',monospace; border-left:1px solid #dde6ef; color:' + (count ? '#2c5f92' : '#b9c6d2') + '; background:#f4f8fb;' })); })(),
+
+      cmpReady, cmpNotReady: !cmpReady, cmpA, cmpB, onCmpA: (e) => this.set({ cmpA: e.target.value }), onCmpB: (e) => this.set({ cmpB: e.target.value }),
+      cmpOptions,
+      cmpALabel: cmpA === CURRENT ? 'Nåværende' : cmpA, cmpBLabel: cmpB === CURRENT ? 'Nåværende' : cmpB,
+      cmpGroup: S.cmpGroup || 'alle', onCmpGroup: (e) => this.set({ cmpGroup: e.target.value }),
+      cmpGroupOptions: ['alle'].concat(groupUnion),
+      cmpComp: S.cmpComp || 'alle', onCmpComp: (e) => this.set({ cmpComp: e.target.value }),
+      cmpCompOptions: [{ key: 'alle', label: 'All kompetanse' }, { key: 'LEGER', label: 'Alle leger' }, { key: 'OL', label: 'Overleger' }, { key: 'LiS23', label: 'LiS2/3' }, { key: 'LiS1', label: 'LiS1' }, { key: 'AKS', label: 'AKS' }, { key: 'SPL', label: 'Sykepleiere' }, { key: 'HSEK', label: 'Helsesekretærer' }, { key: 'HFA', label: 'Helsefagarbeidere' }],
+      cmpRows, cmpBarA, cmpBarB, cmpDiff, cmpTags, cmpNoTags, cmpOnlyA, cmpOnlyB, scenarioCountLabel: names.length + ' stk',
+
+      vulnerabilities, noVuln: vulnerabilities.length === 0, vulnCount: String(vulnsAll.length),
+      vulnCountStyle: 'margin-left:auto; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:700; background:' + (vulnsAll.length ? '#f6dede' : '#e2efe8') + '; color:' + (vulnsAll.length ? '#b23b3b' : '#2f8a6b') + ';',
+      vulnDotColor: vulnsAll.filter(v => v.sev >= 2).length ? '#b23b3b' : (vulnsAll.length ? '#d98b4a' : '#2f8a6b'), ruleControls,
+
+      hasToast: !!S.toast, toast: S.toast,
+    };
+  }
+}
+</script>
+</body>
+</html>
