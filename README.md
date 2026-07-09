@@ -1,25 +1,72 @@
-# CODING AGENTS: READ THIS FIRST
+# Vaktlag på huset
 
-This is a **handoff bundle** from Claude Design (claude.ai/design).
+Interaktivt verktøy for å visualisere sykehusets vaktlag: kompetanse, oppgaver,
+tidsdekning gjennom døgnet og sårbarhet. Bygget for planlegging og diskusjon av
+løsningsmodeller (leder, tillitsvalgt/verneombud, sårbarhetsanalyse).
 
-A user mocked up designs in HTML/CSS/JS using an AI design tool, then exported this bundle so a coding agent can implement the designs for real.
+Klientside-app — all tilstand lagres lokalt i nettleseren (`localStorage`).
+Ingen server, innlogging eller pasientdata.
 
-## What you should do — IMPORTANT
+## Funksjonalitet
 
-**Read the chat transcripts first.** There are 1 chat transcript(s) in `chats/`. The transcripts show the full back-and-forth between the user and the design assistant — they tell you **what the user actually wants** and **where they landed** after iterating. Don't skip them. The final HTML files are the output, but the chat is where the intent lives.
+- **Tavle** — hvert vaktlag er et kort. Dra oppgaver fra oppgavebiblioteket inn
+  på riktig vaktlag, flytt dem mellom vaktlag, rediger kompetanse
+  (OL, LiS2/3, LiS1, AKS, sykepleier, helsesekretær, helsefagarbeider, egendefinert),
+  sett tidsdekning pr. time (ikke dekket → til stede → hjemmevakt), og se vektet
+  vaktlengde (hjemmevakt teller 1:4).
+- **Tidslinje** — døgnmatrise 0–23 i to moduser: *Vaktlinjer* (fargelagt etter
+  kompetanse) og *Oppgaver* (antall til stede som dekker hver oppgave pr. time).
+  Sumrader nederst: leger til stede, på hjemmevakt, og en valgbar yrkesgruppe.
+- **Sammenlign** — to scenarier (eller «Nåværende») side ved side med nøkkeltall
+  og differanse: bemanning, natt-bemanning, tariff-vakttimer (hverdag 17–07 og
+  helg), timer pr. kompetansenivå, sårbarheter, og hvem som jobber etter kl 20.
+  Kan filtreres på gruppe og kompetanse.
+- **Oppgavebibliotek** — redigerbart oppgaveregister (navn, beskrivelse, kategori,
+  kritisk-flagg, krav). Forberedt for fremtidig synk mot en nasjonal oppgavemodell.
+- **Dagtyper** — Hverdag / Helg / egendefinerte, hver med egen bemanning. Kan
+  eventuelt ha helt forskjellige vaktlag pr. dagtype («egne vaktlag pr. dag»).
+- **Sårbarhet** — regelbasert, tidfestet analyse (belastning, minimumsbemanning,
+  LiS1 alene om kritisk oppgave, manglende backup, manglende dekning). Reglene
+  kan skrus av/på og justeres, og lagres med scenariet.
+- Angre/gjenta, navngitte scenarier, og lagring i nettleseren.
 
-**Read `project/Vaktlag-oversikt.dc.html` in full.** The user had this file open when they triggered the handoff, so it's almost certainly the primary design they want built. Read it top to bottom — don't skim. Then **follow its imports**: open every file it pulls in (shared components, CSS, scripts) so you understand how the pieces fit together before you start implementing.
+## Kjøre lokalt
 
-**If anything is ambiguous, ask the user to confirm before you start implementing.** It's much cheaper to clarify scope up front than to build the wrong thing.
+```bash
+npm install
+npm run dev      # utviklingsserver på http://localhost:5173
+```
 
-## About the design files
+Andre kommandoer:
 
-The design medium is **HTML/CSS/JS** — these are prototypes, not production code. Your job is to **recreate them pixel-perfectly** in whatever technology makes sense for the target codebase (React, Vue, native, whatever fits). Match the visual output; don't copy the prototype's internal structure unless it happens to fit.
+```bash
+npm run build     # typecheck + produksjonsbygg til dist/
+npm run preview   # forhåndsvis produksjonsbygget
+npm run typecheck # kun typesjekk
+```
 
-**Don't render these files in a browser or take screenshots unless the user asks you to.** Everything you need — dimensions, colors, layout rules — is spelled out in the source. Read the HTML and CSS directly; a screenshot won't tell you anything they don't.
+## Deploy til Vercel
 
-## Bundle contents
+Appen er et statisk Vite-bygg og deployes uten konfigurasjon:
 
-- `README.md` — this file
-- `chats/` — conversation transcripts (read these!)
-- `project/` — the `Copy of Interaktivt vaktlag-oversiktverktøy` project files (HTML prototypes, assets, components)
+- Framework preset: **Vite** (autodetekteres)
+- Build command: `npm run build`
+- Output directory: `dist`
+
+Koble repoet til Vercel, eller kjør `vercel` fra rotmappen. Ettersom alt kjører i
+nettleseren trengs ingen miljøvariabler. (Backend, HelseID-innlogging og sentral
+lagring kan senere legges til som Vercel-serverless-funksjoner uten å bytte hosting.)
+
+## Teknologi & struktur
+
+- **React 18 + TypeScript + Vite**.
+- `src/App.tsx` — hele applikasjonen (én komponent). Inneholder datamodellen,
+  mutasjoner (med angre/gjenta), `computeVulns` (sårbarhetsregler),
+  `metricsFor` (nøkkeltall for sammenligning) og `renderVals` (utleder alle
+  visningsverdier), samt JSX for de fire visningene.
+- `src/css.ts` — liten hjelper som gjør inline CSS-tekst om til React-stilobjekter.
+- Standarddata (vaktlag, oppgaver, kompetansenivåer, grupper) ligger som
+  konstanter i `App.tsx`.
+
+Designet ble prototypet i Claude Design. Den opprinnelige prototypen og
+samtale-loggen finnes under `project/` og `chats/` for referanse.
