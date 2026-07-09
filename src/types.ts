@@ -45,12 +45,33 @@ export interface Vuln {
 }
 
 // ---- Printable report (consumed by App.reportData / App.renderReport) ----
+/** One hour of a line's timeline row: glyph (T/H/blank) + raw state. */
+export interface ReportCell {
+  g: string
+  st: HourState
+}
+
 export interface ReportLine {
   name: string
   group: string
   comp: string
   coverage: string
   tasks: string
+  cells: ReportCell[]
+}
+
+/** One hour of a task-coverage row: count present, and whether it's below the requirement. */
+export interface ReportTaskCell {
+  c: number
+  under: boolean
+  label: string
+}
+
+export interface ReportTaskRow {
+  label: string
+  critical: boolean
+  min: string
+  cells: ReportTaskCell[]
 }
 
 export interface ReportVuln {
@@ -66,12 +87,44 @@ export interface ReportDay {
   night: string
   lineCount: number
   lines: ReportLine[]
+  totalsPresent: string[]
+  totalsHome: string[]
+  taskGrid: ReportTaskRow[]
   vulns: ReportVuln[]
+}
+
+export interface ReportLibTask {
+  label: string
+  critical: boolean
+  rule: string
+  usage: number
+}
+
+export interface ReportLibCat {
+  cat: string
+  tasks: ReportLibTask[]
+}
+
+export interface ReportScenario {
+  name: string
+  split: boolean
+  dayTypes: string[]
+  days: ReportDay[]
+  library: ReportLibCat[]
+}
+
+export interface ReportCompareRow {
+  label: string
+  values: string[]
+}
+
+export interface ReportCompare {
+  scenarios: string[]
+  rows: ReportCompareRow[]
 }
 
 export interface ReportData {
   title: string
-  scenario: string
-  split: boolean
-  days: ReportDay[]
+  scenarios: ReportScenario[]
+  compare: ReportCompare
 }

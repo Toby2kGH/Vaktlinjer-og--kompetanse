@@ -26,22 +26,38 @@ select.vk-chip { appearance: none; -webkit-appearance: none; -moz-appearance: no
   .app-screen { display: none !important; }
   .print-report { display: block; color: #16202b; background: #fff; padding: 0; }
   html, body, #root { height: auto; background: #fff; }
-  @page { margin: 16mm 14mm; }
+  @page { margin: 12mm 10mm; }
 }
 
+.print-report { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .print-report .pr-head { border-bottom: 2px solid #14564a; padding-bottom: 8px; margin-bottom: 16px; }
 .print-report .pr-head h1 { font-size: 20px; margin: 0 0 4px; color: #14564a; }
-.print-report .pr-meta { font-size: 11px; color: #4a5a64; }
-.print-report .pr-day { margin-bottom: 22px; page-break-inside: avoid; }
-.print-report .pr-day h2 { font-size: 15px; margin: 0 0 4px; color: #1f6b57; border-left: 4px solid #2f8a6b; padding-left: 8px; }
-.print-report .pr-kpi { font-size: 11px; color: #3a4a54; margin: 0 0 8px 12px; font-family: 'IBM Plex Mono', monospace; }
-.print-report .pr-table { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-bottom: 10px; }
-.print-report .pr-table th { text-align: left; background: #eef4f1; color: #2a3742; padding: 5px 7px; border: 1px solid #d8e2dc; }
-.print-report .pr-table td { padding: 5px 7px; border: 1px solid #e6ece9; vertical-align: top; }
+.print-report .pr-meta { font-size: 10.5px; color: #4a5a64; margin-bottom: 6px; }
+.print-report .pr-scenario { margin-bottom: 20px; }
+.print-report .pr-break { page-break-before: always; }
+.print-report .pr-scn-title { font-size: 17px; margin: 0 0 4px; color: #14564a; border-bottom: 1px solid #cbd9d2; padding-bottom: 3px; }
+.print-report .pr-day { margin-bottom: 16px; }
+.print-report .pr-day h3 { font-size: 14px; margin: 12px 0 4px; color: #1f6b57; border-left: 4px solid #2f8a6b; padding-left: 8px; }
+.print-report .pr-day h4 { font-size: 11px; margin: 10px 0 4px; color: #6a4a2e; text-transform: uppercase; letter-spacing: .4px; }
+.print-report .pr-legend { font-weight: 400; text-transform: none; letter-spacing: 0; color: #8a97a0; }
+.print-report .pr-kpi { font-size: 10.5px; color: #3a4a54; margin: 0 0 8px 12px; font-family: 'IBM Plex Mono', monospace; }
+.print-report .pr-table { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 10px; }
+.print-report .pr-table th { text-align: left; background: #eef4f1; color: #2a3742; padding: 4px 6px; border: 1px solid #d8e2dc; }
+.print-report .pr-table td { padding: 4px 6px; border: 1px solid #e6ece9; vertical-align: top; }
 .print-report .pr-table tr { page-break-inside: avoid; }
-.print-report .pr-day h3 { font-size: 12px; margin: 8px 0 4px; color: #6a4a2e; }
-.print-report .pr-vulns { margin: 0 0 0 16px; padding: 0; font-size: 10.5px; color: #4a5560; }
+.print-report .pr-compare th, .print-report .pr-compare td { text-align: center; font-family: 'IBM Plex Mono', monospace; }
+.print-report .pr-compare td:first-child, .print-report .pr-compare th:first-child { text-align: left; font-family: inherit; }
+/* 24-hour grids */
+.print-report .pr-grid { width: 100%; border-collapse: collapse; font-size: 8px; margin-bottom: 10px; table-layout: fixed; }
+.print-report .pr-grid th, .print-report .pr-grid td { border: 1px solid #e2e8e5; text-align: center; padding: 2px 0; overflow: hidden; }
+.print-report .pr-grid th { background: #eef4f1; color: #2a3742; font-weight: 600; }
+.print-report .pr-grid .pr-grid-name { width: 128px; text-align: left; padding: 2px 5px; font-size: 8.5px; white-space: nowrap; text-overflow: ellipsis; }
+.print-report .pr-grid td.pr-c1 { background: #d7ece2; font-weight: 700; color: #14564a; }
+.print-report .pr-grid td.pr-c2 { background: #f7ecd4; font-style: italic; color: #8a6a2e; }
+.print-report .pr-grid .pr-grid-tot td { background: #f4f6f7; font-weight: 700; color: #2c5f92; }
+.print-report .pr-grid td.pr-under { background: #f6dede; color: #b23b3b; font-weight: 800; }
+.print-report .pr-vulns { margin: 0 0 0 16px; padding: 0; font-size: 10px; color: #4a5560; }
 .print-report .pr-vulns li { margin-bottom: 3px; }
-.print-report .pr-vulns li.pr-high { color: #8a2020; }
-.print-report .pr-none { font-size: 10.5px; color: #7a8790; margin-left: 12px; }
+.print-report .pr-vulns li.pr-high { color: #8a2020; font-weight: 600; }
+.print-report .pr-none { font-size: 10px; color: #7a8790; margin-left: 12px; }
 .print-report .pr-foot { margin-top: 18px; padding-top: 8px; border-top: 1px dashed #cbd4d0; font-size: 9.5px; color: #8a97a0; }
