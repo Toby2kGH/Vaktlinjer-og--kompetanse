@@ -1,5 +1,6 @@
 import { Component, Fragment } from 'react'
 import { css } from './css'
+import type { ReportData } from './types'
 
 /*
  * Vaktlag på huset — faithful port of the Claude Design prototype
@@ -26,6 +27,8 @@ const TWEAKS = { visKpi: true, kompakteRader: false, visForklaring: true }
 export default class App extends Component<Record<string, never>, AnyObj> {
   dragged: AnyObj = null
   _t: ReturnType<typeof setTimeout> | null = null
+  _persistWarned = false
+  fileInput: AnyObj = null
   past: AnyObj[] = []
   future: AnyObj[] = []
   tweaks = TWEAKS
@@ -139,6 +142,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     lines: this.normalizeAll(this.defaultLines(), ['Hverdag', 'Helg']), groups: this.DEFAULT_GROUPS(), customTasks: [], taskRules: {}, taskOverrides: {},
     customLabel: '', customCrit: false, customCat: 'Faglig / kritisk',
     cmpA: '', cmpB: '', toast: '', ruleConfig: this.defaultRuleConfig(), scenarios: {},
+    modal: null,
   }
   KEY = 'vaktlag_scenarios_v3'
 
@@ -164,13 +168,22 @@ export default class App extends Component<Record<string, never>, AnyObj> {
         }
         if (Object.keys(next).length) this.setState(next)
       }
-    } catch (e) { /* ignore */ }
+    } catch (e) {
+      // Don't silently drop the user's work on a corrupt/incompatible blob: keep a
+      // timestamped backup they (or we) can recover from, and tell them what happened.
+      try { const raw = localStorage.getItem(this.KEY); if (raw) localStorage.setItem('vaktlag_backup_' + Date.now(), raw) } catch (x) { /* ignore */ }
+      this.flash('Kunne ikke lese lagret arbeid — en sikkerhetskopi er beholdt. Standardoppsettet er lastet.')
+    }
   }
   persist(over?: AnyObj) {
     try {
       const s = Object.assign({}, this.state, over || {})
       localStorage.setItem(this.KEY, JSON.stringify({ scenarios: s.scenarios, last: { lines: s.lines, groups: s.groups, customTasks: s.customTasks, taskRules: s.taskRules, taskOverrides: s.taskOverrides, ruleConfig: s.ruleConfig, dayTypes: s.dayTypes, activeDay: s.activeDay, splitDays: s.splitDays, categories: s.categories, nameInput: s.nameInput } }))
-    } catch (e) { /* ignore */ }
+      this._persistWarned = false
+    } catch (e) {
+      // Surface once (e.g. storage full / disabled) instead of losing writes silently.
+      if (!this._persistWarned) { this._persistWarned = true; this.flash('Klarte ikke å lagre lokalt — eksporter arbeidet til fil for å ta vare på det.') }
+    }
   }
   set(patch: AnyObj) { this.setState(patch, () => this.persist()) }
   clone(x: AnyObj) { return JSON.parse(JSON.stringify(x)) }
@@ -218,41 +231,53 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     l.inDays[dt] = l.inDays[dt] === false
     this.commit({ lines })
   }
+  // ---- In-app modal (replaces blocking window.prompt / window.confirm) ----
+  openPrompt(opts: AnyObj) { this.setState({ modal: Object.assign({ kind: 'prompt', value: '' }, opts) }) }
+  openConfirm(opts: AnyObj) { this.setState({ modal: Object.assign({ kind: 'confirm' }, opts) }) }
+  closeModal() { this.setState({ modal: null }) }
+  onModalInput(val: AnyObj) { const m = this.state.modal; if (m) this.setState({ modal: Object.assign({}, m, { value: val }) }) }
+  submitModal() { const m = this.state.modal; if (!m) return; const cb = m.onOk; const val = m.value; this.setState({ modal: null }, () => { if (cb) cb(val) }) }
+
   renameDayType(dt: AnyObj) {
-    const name = (prompt('Nytt navn for dagtypen «' + dt + '»:', dt) || '').trim()
-    if (!name || name === dt) return
-    if (this.state.dayTypes.includes(name)) { this.flash('Dagtypen «' + name + '» finnes allerede'); return }
-    const dayTypes = this.state.dayTypes.map((d: AnyObj) => d === dt ? name : d)
-    const lines = this.clone(this.state.lines)
-    lines.forEach((l: AnyObj) => {
-      if (l.days && l.days[dt]) { l.days[name] = l.days[dt]; delete l.days[dt] }
-      if (l.tasksByDay && l.tasksByDay[dt]) { l.tasksByDay[name] = l.tasksByDay[dt]; delete l.tasksByDay[dt] }
-      if (l.inDays && dt in l.inDays) { l.inDays[name] = l.inDays[dt]; delete l.inDays[dt] }
-    })
-    const activeDay = this.state.activeDay === dt ? name : this.state.activeDay
-    this.commit({ dayTypes, lines, activeDay })
-    this.flash('«' + dt + '» heter nå «' + name + '»')
+    this.openPrompt({ title: 'Endre navn på dagtype', label: 'Nytt navn for «' + dt + '»', value: dt, onOk: (raw: AnyObj) => {
+      const name = (raw || '').trim()
+      if (!name || name === dt) return
+      if (this.state.dayTypes.includes(name)) { this.flash('Dagtypen «' + name + '» finnes allerede'); return }
+      const dayTypes = this.state.dayTypes.map((d: AnyObj) => d === dt ? name : d)
+      const lines = this.clone(this.state.lines)
+      lines.forEach((l: AnyObj) => {
+        if (l.days && l.days[dt]) { l.days[name] = l.days[dt]; delete l.days[dt] }
+        if (l.tasksByDay && l.tasksByDay[dt]) { l.tasksByDay[name] = l.tasksByDay[dt]; delete l.tasksByDay[dt] }
+        if (l.inDays && dt in l.inDays) { l.inDays[name] = l.inDays[dt]; delete l.inDays[dt] }
+      })
+      const activeDay = this.state.activeDay === dt ? name : this.state.activeDay
+      this.commit({ dayTypes, lines, activeDay })
+      this.flash('«' + dt + '» heter nå «' + name + '»')
+    } })
   }
   addDayType() {
-    const name = (prompt('Navn på ny dagtype (f.eks. «Helligdag», «Sommer»):', '') || '').trim()
-    if (!name) return
-    if (this.state.dayTypes.includes(name)) { this.flash('Dagtypen finnes allerede'); return }
-    const src = this.state.activeDay
-    const dayTypes = this.state.dayTypes.concat([name])
-    const lines = this.clone(this.state.lines)
-    lines.forEach((l: AnyObj) => { if (!l.days) l.days = {}; const base = l.days[src] || l.days[this.state.dayTypes[0]] || new Array(24).fill(0); l.days[name] = base.slice(); if (!l.tasksByDay) l.tasksByDay = {}; const baseT = l.tasksByDay[src] || l.tasksByDay[this.state.dayTypes[0]] || []; l.tasksByDay[name] = baseT.slice(); if (!l.inDays) { l.inDays = {}; this.state.dayTypes.forEach((d: AnyObj) => l.inDays[d] = true) } l.inDays[name] = l.inDays[src] !== false })
-    this.commit({ dayTypes, lines, activeDay: name })
-    this.flash('La til «' + name + '» (kopiert fra ' + src + ')')
+    this.openPrompt({ title: 'Ny dagtype', label: 'Navn (f.eks. «Helligdag», «Sommer»)', value: '', placeholder: 'Navn på dagtype', onOk: (raw: AnyObj) => {
+      const name = (raw || '').trim()
+      if (!name) return
+      if (this.state.dayTypes.includes(name)) { this.flash('Dagtypen finnes allerede'); return }
+      const src = this.state.activeDay
+      const dayTypes = this.state.dayTypes.concat([name])
+      const lines = this.clone(this.state.lines)
+      lines.forEach((l: AnyObj) => { if (!l.days) l.days = {}; const base = l.days[src] || l.days[this.state.dayTypes[0]] || new Array(24).fill(0); l.days[name] = base.slice(); if (!l.tasksByDay) l.tasksByDay = {}; const baseT = l.tasksByDay[src] || l.tasksByDay[this.state.dayTypes[0]] || []; l.tasksByDay[name] = baseT.slice(); if (!l.inDays) { l.inDays = {}; this.state.dayTypes.forEach((d: AnyObj) => l.inDays[d] = true) } l.inDays[name] = l.inDays[src] !== false })
+      this.commit({ dayTypes, lines, activeDay: name })
+      this.flash('La til «' + name + '» (kopiert fra ' + src + ')')
+    } })
   }
   removeDayType(dt: AnyObj) {
     if (this.state.dayTypes.length <= 1) return
-    if (!confirm('Fjerne dagtypen «' + dt + '»? Bemanningen for denne dagtypen slettes.')) return
-    const dayTypes = this.state.dayTypes.filter((d: AnyObj) => d !== dt)
-    const lines = this.clone(this.state.lines)
-    lines.forEach((l: AnyObj) => { if (l.days) delete l.days[dt]; if (l.tasksByDay) delete l.tasksByDay[dt]; if (l.inDays) delete l.inDays[dt] })
-    const activeDay = this.state.activeDay === dt ? dayTypes[0] : this.state.activeDay
-    this.commit({ dayTypes, lines, activeDay })
-    this.flash('Fjernet «' + dt + '»')
+    this.openConfirm({ title: 'Fjerne dagtype?', message: 'Fjerne dagtypen «' + dt + '»? Bemanningen for denne dagtypen slettes.', okLabel: 'Fjern', danger: true, onOk: () => {
+      const dayTypes = this.state.dayTypes.filter((d: AnyObj) => d !== dt)
+      const lines = this.clone(this.state.lines)
+      lines.forEach((l: AnyObj) => { if (l.days) delete l.days[dt]; if (l.tasksByDay) delete l.tasksByDay[dt]; if (l.inDays) delete l.inDays[dt] })
+      const activeDay = this.state.activeDay === dt ? dayTypes[0] : this.state.activeDay
+      this.commit({ dayTypes, lines, activeDay })
+      this.flash('Fjernet «' + dt + '»')
+    } })
   }
 
   dayTasks(l: AnyObj) { const d = this.state.activeDay; if (!l.tasksByDay) l.tasksByDay = {}; if (!Array.isArray(l.tasksByDay[d])) l.tasksByDay[d] = []; return l.tasksByDay[d] }
@@ -260,7 +285,28 @@ export default class App extends Component<Record<string, never>, AnyObj> {
   moveTask(taskId: AnyObj, fromId: AnyObj, toId: AnyObj) { if (fromId === toId) return; const lines = this.clone(this.state.lines); const from = lines.find((x: AnyObj) => x.id === fromId); const to = lines.find((x: AnyObj) => x.id === toId); const d = this.state.activeDay; if (from) { const ft = this.dayTasks(from); from.tasksByDay[d] = ft.filter((t: AnyObj) => t !== taskId) } if (to) { const tt = this.dayTasks(to); if (!tt.includes(taskId)) tt.push(taskId) } this.commit({ lines }) }
   removeTask(lineId: AnyObj, taskId: AnyObj) { const lines = this.clone(this.state.lines); const l = lines.find((x: AnyObj) => x.id === lineId); const d = this.state.activeDay; if (l) { const t = this.dayTasks(l); l.tasksByDay[d] = t.filter((x: AnyObj) => x !== taskId) } this.commit({ lines }) }
   renameLine(lineId: AnyObj, name: AnyObj) { const lines = this.clone(this.state.lines); const l = lines.find((x: AnyObj) => x.id === lineId); if (l) l.name = name; this.commit({ lines }) }
-  removeLine(lineId: AnyObj) { this.commit({ lines: this.state.lines.filter((x: AnyObj) => x.id !== lineId) }) }
+  removeLine(lineId: AnyObj) {
+    // With "egne vaktlag pr. dag" (splitDays) OFF, a line lives on every day type,
+    // so removing it deletes the whole line. With splitDays ON each day type has its
+    // own set of lines, so removing on the active day must only drop it from THAT day
+    // (inDays[activeDay] = false) — and only delete the line entirely once it no longer
+    // exists on any day type.
+    if (!this.state.splitDays) { this.commit({ lines: this.state.lines.filter((x: AnyObj) => x.id !== lineId) }); this.flash('Vaktlinje fjernet'); return }
+    const lines = this.clone(this.state.lines)
+    const l = lines.find((x: AnyObj) => x.id === lineId)
+    if (!l) return
+    if (!l.inDays) { l.inDays = {}; this.state.dayTypes.forEach((d: AnyObj) => l.inDays[d] = true) }
+    l.inDays[this.state.activeDay] = false
+    const remaining = this.state.dayTypes.filter((d: AnyObj) => l.inDays[d] !== false)
+    if (remaining.length === 0) { this.commit({ lines: this.state.lines.filter((x: AnyObj) => x.id !== lineId) }); this.flash('Vaktlinje fjernet helt') }
+    else { this.commit({ lines }); this.flash('Fjernet fra ' + this.state.activeDay) }
+  }
+  assignableTasks(l: AnyObj) {
+    const have: AnyObj = {}; (l.tasks || []).forEach((id: AnyObj) => have[id] = true)
+    return this.effectiveTasks(this.state.customTasks, this.state.taskOverrides)
+      .filter((t: AnyObj) => !have[t.id])
+      .map((t: AnyObj) => ({ id: t.id, label: t.label, critical: !!t.critical }))
+  }
   addLine(group: AnyObj) { const id = 'n' + Date.now(); const lines = this.clone(this.state.lines); const days: AnyObj = {}, tasksByDay: AnyObj = {}, inDays: AnyObj = {}; this.state.dayTypes.forEach((dt: AnyObj) => { days[dt] = this.hstate([[8, 16, 1]]); tasksByDay[dt] = []; inDays[dt] = this.state.splitDays ? (dt === this.state.activeDay) : true }); lines.push({ id, group: group || this.state.groups[0], name: 'Ny vaktlinje', opBound: false, levels: [{ lvl: 'LiS23', fag: '' }], days, tasksByDay, inDays }); this.commit({ lines }) }
   setLineGroup(lineId: AnyObj, group: AnyObj) { const lines = this.clone(this.state.lines); const l = lines.find((x: AnyObj) => x.id === lineId); if (l) l.group = group; this.commit({ lines }) }
   cycleLevel(lineId: AnyObj, idx: AnyObj) { const lines = this.clone(this.state.lines); const l = lines.find((x: AnyObj) => x.id === lineId); if (l && l.levels[idx]) { const cur = l.levels[idx].lvl; l.levels[idx].lvl = this.LEVEL_ORDER[(this.LEVEL_ORDER.indexOf(cur) + 1) % this.LEVEL_ORDER.length] } this.commit({ lines }) }
@@ -275,9 +321,12 @@ export default class App extends Component<Record<string, never>, AnyObj> {
   setRuleParam(key: AnyObj, val: AnyObj) { const rc = this.clone(this.state.ruleConfig); const n = parseInt(val, 10); const field = key === 'belastning' ? 'max' : 'min'; if (rc[key] && !isNaN(n)) rc[key][field] = Math.max(1, n); this.commit({ ruleConfig: rc }) }
   addGroup() { let n = 1, name = 'Ny gruppe'; const groups = this.state.groups.slice(); while (groups.indexOf(name) !== -1) { n++; name = 'Ny gruppe ' + n } groups.push(name); this.commit({ groups }) }
   effectiveCats() { const c = this.state.categories && this.state.categories.length ? this.state.categories : this.CATS.slice(); const extra: AnyObj[] = []; this.effectiveTasks(this.state.customTasks, this.state.taskOverrides).forEach((t: AnyObj) => { if (c.indexOf(t.cat) < 0 && extra.indexOf(t.cat) < 0) extra.push(t.cat) }); return c.concat(extra) }
-  addCategory() { const name = (prompt('Navn på ny kategori:', '') || '').trim(); if (!name) return; if (this.effectiveCats().includes(name)) { this.flash('Kategorien finnes allerede'); return } this.commit({ categories: this.effectiveCats().concat([name]) }); this.flash('La til kategorien «' + name + '»') }
+  addCategory() { this.openPrompt({ title: 'Ny kategori', label: 'Navn på ny kategori', value: '', placeholder: 'Kategorinavn', onOk: (raw: AnyObj) => { const name = (raw || '').trim(); if (!name) return; if (this.effectiveCats().includes(name)) { this.flash('Kategorien finnes allerede'); return } this.commit({ categories: this.effectiveCats().concat([name]) }); this.flash('La til kategorien «' + name + '»') } }) }
   renameCategory(oldName: AnyObj) {
-    const name = (prompt('Nytt navn for kategorien «' + oldName + '»:', oldName) || '').trim()
+    this.openPrompt({ title: 'Endre navn på kategori', label: 'Nytt navn for «' + oldName + '»', value: oldName, onOk: (raw: AnyObj) => this.doRenameCategory(oldName, raw) })
+  }
+  doRenameCategory(oldName: AnyObj, raw: AnyObj) {
+    const name = (raw || '').trim()
     if (!name || name === oldName) return
     if (this.effectiveCats().includes(name)) { this.flash('Kategorien «' + name + '» finnes allerede'); return }
     const categories = this.effectiveCats().map((c: AnyObj) => c === oldName ? name : c)
@@ -301,8 +350,86 @@ export default class App extends Component<Record<string, never>, AnyObj> {
 
   saveScenario() { const name = (this.state.nameInput || '').trim() || ('Scenario ' + (Object.keys(this.state.scenarios).length + 1)); const scenarios = Object.assign({}, this.state.scenarios); scenarios[name] = { lines: this.clone(this.state.lines), groups: this.clone(this.state.groups), customTasks: this.clone(this.state.customTasks), taskRules: this.clone(this.state.taskRules), taskOverrides: this.clone(this.state.taskOverrides), ruleConfig: this.clone(this.state.ruleConfig), dayTypes: this.clone(this.state.dayTypes), splitDays: this.state.splitDays, categories: this.clone(this.state.categories) }; this.set({ scenarios, nameInput: name, selName: name }); this.flash('Lagret «' + name + '»') }
   loadScenario(name: AnyObj) { const s = this.state.scenarios[name]; if (!s) return; const dayTypes = s.dayTypes && s.dayTypes.length ? this.clone(s.dayTypes) : ['Hverdag', 'Helg']; const lines = this.normalizeAll(s.lines, dayTypes); const activeDay = dayTypes.includes(this.state.activeDay) ? this.state.activeDay : dayTypes[0]; this.commit({ lines, dayTypes, activeDay, splitDays: !!s.splitDays, categories: (s.categories && s.categories.length) ? this.clone(s.categories) : this.CATS.slice(), groups: s.groups && s.groups.length ? this.clone(s.groups) : this.groupsFromLines(lines), customTasks: this.clone(s.customTasks || []), taskRules: this.clone(s.taskRules || {}), taskOverrides: this.clone(s.taskOverrides || {}), ruleConfig: this.clone(s.ruleConfig || this.defaultRuleConfig()), nameInput: name, selName: name }); this.flash('Hentet «' + name + '»') }
-  deleteScenario() { const name = this.state.selName; if (!name) return; const scenarios = Object.assign({}, this.state.scenarios); delete scenarios[name]; this.set({ scenarios, selName: '' }); this.flash('Slettet scenario') }
-  resetDefaults() { this.commit({ lines: this.normalizeAll(this.defaultLines(), ['Hverdag', 'Helg']), dayTypes: ['Hverdag', 'Helg'], activeDay: 'Hverdag', splitDays: false, categories: this.CATS.slice(), groups: this.DEFAULT_GROUPS(), customTasks: [], taskRules: {}, taskOverrides: {}, ruleConfig: this.defaultRuleConfig(), nameInput: '' }); this.flash('Nullstilt til standard') }
+  deleteScenario() { const name = this.state.selName; if (!name) return; this.openConfirm({ title: 'Slette scenario?', message: 'Slette det lagrede scenariet «' + name + '»? Dette kan ikke angres.', okLabel: 'Slett', danger: true, onOk: () => { const scenarios = Object.assign({}, this.state.scenarios); delete scenarios[name]; this.set({ scenarios, selName: '' }); this.flash('Slettet scenario') } }) }
+  resetDefaults() { this.openConfirm({ title: 'Nullstille til standard?', message: 'Dette erstatter gjeldende oppsett med standardoppsettet. Lagrede scenarier beholdes. Eksporter først hvis du vil ta vare på arbeidet.', okLabel: 'Nullstill', danger: true, onOk: () => this.doResetDefaults() }) }
+  doResetDefaults() { this.commit({ lines: this.normalizeAll(this.defaultLines(), ['Hverdag', 'Helg']), dayTypes: ['Hverdag', 'Helg'], activeDay: 'Hverdag', splitDays: false, categories: this.CATS.slice(), groups: this.DEFAULT_GROUPS(), customTasks: [], taskRules: {}, taskOverrides: {}, ruleConfig: this.defaultRuleConfig(), nameInput: '' }); this.flash('Nullstilt til standard') }
+
+  // ---- Export / import the full workspace to a file (backup, sharing, moving machines) ----
+  exportWork() {
+    const s = this.state
+    const payload = { app: 'vaktlag', version: 3, exportedAt: new Date().toISOString(), scenarios: s.scenarios, last: { lines: s.lines, groups: s.groups, customTasks: s.customTasks, taskRules: s.taskRules, taskOverrides: s.taskOverrides, ruleConfig: s.ruleConfig, dayTypes: s.dayTypes, activeDay: s.activeDay, splitDays: s.splitDays, categories: s.categories, nameInput: s.nameInput } }
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = 'vaktlag-' + new Date().toISOString().slice(0, 10) + '.json'
+      document.body.appendChild(a); a.click(); document.body.removeChild(a)
+      setTimeout(() => URL.revokeObjectURL(url), 0)
+      this.flash('Eksportert til fil')
+    } catch (e) { this.flash('Kunne ikke eksportere') }
+  }
+  triggerImport() { const el = this.fileInput; if (el) { el.value = ''; el.click() } }
+  onImportFile(e: AnyObj) {
+    const file = e.target.files && e.target.files[0]; if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      let data: AnyObj
+      try { data = JSON.parse(String(reader.result)) } catch (x) { this.flash('Ugyldig fil — ikke gyldig JSON'); return }
+      if (!data || ((!data.last || !data.last.lines) && !data.scenarios)) { this.flash('Filen ser ikke ut som en Vaktlag-eksport'); return }
+      this.openConfirm({ title: 'Importere arbeid?', message: 'Dette erstatter gjeldende oppsett og lagrede scenarier med innholdet i filen.', okLabel: 'Importer', danger: true, onOk: () => this.applyImport(data) })
+    }
+    reader.onerror = () => this.flash('Kunne ikke lese filen')
+    reader.readAsText(file)
+  }
+  applyImport(data: AnyObj) {
+    const next: AnyObj = {}
+    if (data.scenarios) next.scenarios = data.scenarios
+    const last = data.last
+    if (last && last.lines) {
+      next.dayTypes = (last.dayTypes && last.dayTypes.length) ? last.dayTypes : ['Hverdag', 'Helg']
+      next.activeDay = (last.activeDay && next.dayTypes.includes(last.activeDay)) ? last.activeDay : next.dayTypes[0]
+      next.splitDays = !!last.splitDays
+      next.categories = (last.categories && last.categories.length) ? last.categories : this.CATS.slice()
+      next.lines = this.normalizeAll(last.lines, next.dayTypes)
+      next.groups = last.groups && last.groups.length ? last.groups : this.groupsFromLines(next.lines)
+      next.customTasks = last.customTasks || []
+      next.taskRules = last.taskRules || {}
+      next.taskOverrides = last.taskOverrides || {}
+      next.ruleConfig = last.ruleConfig || this.defaultRuleConfig()
+      next.nameInput = last.nameInput || ''
+    }
+    this.past = []; this.future = []
+    this.setState(next, () => this.persist())
+    this.flash('Importert fra fil')
+  }
+  printReport() { window.print() }
+  coverageOf(l: AnyObj) { const pres = this.labelRanges(l.hours, (v: AnyObj) => v === 1); const home = this.labelRanges(l.hours, (v: AnyObj) => v === 2); const parts: AnyObj[] = []; if (pres) parts.push('Til stede kl. ' + pres); if (home) parts.push('hjemmevakt kl. ' + home); return parts.length ? parts.join(' · ') : 'Ingen dekning' }
+  reportData(): ReportData {
+    const S = this.state
+    const tm = this.taskMap()
+    const days = S.dayTypes.map((dt: AnyObj) => {
+      const lines = this.resolveDay(S.lines, dt, S.splitDays)
+      const legeLines = lines.filter((l: AnyObj) => this.isLege(l))
+      const pres = this.presentByHour(legeLines)
+      const nightSet = [23, 0, 1, 2, 3, 4, 5, 6]
+      const vulns = this.computeVulns(lines, tm, S.taskRules, S.ruleConfig)
+      const rows = lines.map((l: AnyObj) => ({
+        name: l.name, group: l.group,
+        comp: l.levels.map((x: AnyObj) => (this.LEVELS[x.lvl] ? this.LEVELS[x.lvl].label : x.lvl) + (x.fag ? ' (' + x.fag + ')' : '')).join(', '),
+        coverage: this.coverageOf(l),
+        tasks: l.tasks.map((id: AnyObj) => tm[id] ? tm[id].label : id).join(', ') || '—',
+      }))
+      return {
+        day: dt,
+        present: (lines.length ? Math.min.apply(null, pres) + '–' + Math.max.apply(null, pres) : '0'),
+        night: (lines.length ? String(Math.min.apply(null, nightSet.map(h => pres[h]))) : '0'),
+        lineCount: lines.length,
+        lines: rows,
+        vulns: vulns.map((v: AnyObj) => ({ line: v.line, tag: v.tag, text: v.text, high: v.sev >= 2 })),
+      }
+    })
+    return { title: 'Vaktlag på huset', scenario: (S.nameInput || '').trim() || 'Uten navn', split: S.splitDays, days }
+  }
 
   labelRanges(hours: AnyObj, pred: AnyObj) { const out: AnyObj[] = []; let s: AnyObj = null; for (let h = 0; h <= 24; h++) { const on = h < 24 && pred(hours[h]); if (on && s === null) s = h; if (!on && s !== null) { out.push(s + '–' + h); s = null } } return out.length ? out.join(', ') : '' }
   presentByHour(lines: AnyObj) { const a = new Array(24).fill(0); lines.forEach((l: AnyObj) => l.hours.forEach((v: AnyObj, h: AnyObj) => { if (v === 1) a[h]++ })); return a }
@@ -364,7 +491,6 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     allNorm.forEach((l: AnyObj) => { const hit = dts.some((dt: AnyObj) => { const arr = l.days[dt] || []; return [20, 21, 22, 23].some(h => arr[h] > 0) }); if (hit) after20.push(l.name) })
     const vulns = this.computeVulns(lines, tm, scn.taskRules || {}, rc)
     const min = Math.min.apply(null, pres), max = Math.max.apply(null, pres)
-    const sorted = pres.slice().sort((a: AnyObj, b: AnyObj) => a - b); const median = sorted[12]
     const lvlSum = (key: AnyObj) => { let s = 0; lines.forEach((l: AnyObj) => { if (this.hasLevel(l, key)) s += l.hours.filter((v: AnyObj) => v > 0).length }); return s }
     const nightHours = [23, 0, 1, 2, 3, 4, 5, 6]; const nightMin = Math.min.apply(null, nightHours.map(h => pres[h]))
     const manH = pres.reduce((a: AnyObj, b: AnyObj) => a + b, 0); const homeH = homeArr.reduce((a: AnyObj, b: AnyObj) => a + b, 0)
@@ -372,7 +498,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     const noBackup = Object.keys(holders).filter(k => holders[k].length === 1).length
     const byTag: AnyObj = {}; vulns.forEach((v: AnyObj) => byTag[v.tag] = (byTag[v.tag] || 0) + 1)
     const taskSet: AnyObj = {}; lines.forEach((l: AnyObj) => l.tasks.forEach((t: AnyObj) => taskSet[t] = (tm[t] ? tm[t].label : t)))
-    return { lines: lines.length, tasks: lines.reduce((a: AnyObj, l: AnyObj) => a + l.tasks.length, 0), pres, min, max, median, olSum: lvlSum('OL'), lisSum: lvlSum('LiS23'), aksSum: lvlSum('AKS'), splSum: lvlSum('SPL'), nightMin, manH, homeH, noBackup, vulns: vulns.length, vulnHigh: vulns.filter((v: AnyObj) => v.sev >= 2).length, byTag, taskSet, vaktHverdag: r2(vaktHverdag), vaktHelg: r2(vaktHelg), after20 }
+    return { lines: lines.length, tasks: lines.reduce((a: AnyObj, l: AnyObj) => a + l.tasks.length, 0), pres, min, max, olSum: lvlSum('OL'), lisSum: lvlSum('LiS23'), aksSum: lvlSum('AKS'), splSum: lvlSum('SPL'), nightMin, manH, homeH, noBackup, vulns: vulns.length, vulnHigh: vulns.filter((v: AnyObj) => v.sev >= 2).length, byTag, taskSet, vaktHverdag: r2(vaktHverdag), vaktHelg: r2(vaktHelg), after20 }
   }
 
   renderVals() {
@@ -403,6 +529,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
         return {
           id: t.id,
           label: t.label,
+          crit: !!t.critical,
           chipStyle: 'display:flex; align-items:center; gap:6px; padding:7px 9px; border-radius:8px; border:1px solid #dde3e6; background:#fff; font-size:12px; color:#2a3742;',
           dotStyle: 'flex:0 0 auto; width:7px; height:7px; border-radius:50%; background:' + (t.critical ? '#b23b3b' : '#c3ccd2') + ';',
           countLabel: cnt ? '×' + cnt : '0',
@@ -423,6 +550,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
       const tasks = l.tasks.map((id: AnyObj) => { const t = tm[id]; if (!t) return null; return {
         id,
         label: t.label,
+        crit: !!t.critical,
         style: 'display:inline-flex; align-items:center; gap:6px; padding:5px 9px; border-radius:7px; font-size:12px; cursor:grab; background:' + (t.critical ? '#fbeeee' : '#eef2f0') + '; border:1px solid ' + (t.critical ? '#eccac9' : '#dbe3df') + '; color:#2a3742;',
         dotStyle: 'width:6px; height:6px; border-radius:50%; background:' + (t.critical ? '#b23b3b' : '#93a29a') + ';',
         onDragStart: (e: AnyObj) => { this.dragged = { type: 'move', taskId: id, from: l.id }; try { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move' } catch (x) { /* */ } },
@@ -452,6 +580,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
         cells, coverageText: coverageText(l),
         hoursTotal: String(Math.round((pres + home * 0.25) * 100) / 100), hoursTitle: pres + ' t til stede + ' + home + ' t hjemmevakt ÷4 (' + (Math.round(home * 25) / 100) + ') = ' + (Math.round((pres + home * 0.25) * 100) / 100) + ' t vektet',
         badges, hasTasks: b.tasks.length > 0, noTasks: b.tasks.length === 0, tasks: b.tasks,
+        assignOptions: this.assignableTasks(l), onAssign: (e: AnyObj) => { if (e.target.value) this.assign(l.id, e.target.value) },
         dropStyle: 'min-height:44px; border:1.5px dashed ' + (b.tasks.length ? '#dbe3df' : '#c8d2cd') + '; border-radius:9px; padding:7px; background:' + (b.tasks.length ? '#fbfcfc' : '#f6f8f7') + ';',
         onDrop: (e: AnyObj) => { e.preventDefault(); const d = this.dragged; if (!d) return; if (d.type === 'task') this.assign(l.id, d.taskId); else if (d.type === 'move') this.moveTask(d.taskId, d.from, l.id); this.dragged = null },
       }
@@ -681,10 +810,74 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     }
   }
 
+  renderModal() {
+    const m = this.state.modal
+    if (!m) return null
+    const isPrompt = m.kind === 'prompt'
+    return (
+      <div role="dialog" aria-modal="true" aria-label={m.title} onClick={() => this.closeModal()} style={css('position:fixed; inset:0; background:rgba(10,20,15,.45); display:flex; align-items:center; justify-content:center; z-index:100;')}>
+        <div onClick={(e: AnyObj) => e.stopPropagation()} style={css('width:min(420px, 92vw); background:#fff; border-radius:14px; padding:20px 22px; box-shadow:0 18px 50px rgba(10,24,18,.35);')}>
+          <div style={css('font-size:15px; font-weight:700; color:#16202b; margin-bottom:8px;')}>{m.title}</div>
+          {m.message && (<div style={css('font-size:13px; color:#4a5a64; line-height:1.5; margin-bottom:14px;')}>{m.message}</div>)}
+          {isPrompt && (
+            <Fragment>
+              {m.label && (<label htmlFor="vk-modal-input" style={css('display:block; font-size:11.5px; color:#6a7883; margin-bottom:5px;')}>{m.label}</label>)}
+              <input id="vk-modal-input" autoFocus value={m.value || ''} placeholder={m.placeholder || ''}
+                onChange={(e: AnyObj) => this.onModalInput(e.target.value)}
+                onKeyDown={(e: AnyObj) => { if (e.key === 'Enter') this.submitModal(); else if (e.key === 'Escape') this.closeModal() }}
+                style={css('width:100%; padding:9px 11px; border-radius:8px; border:1px solid #cfd7dc; font-size:13px; color:#16202b; margin-bottom:16px;')} />
+            </Fragment>
+          )}
+          <div style={css('display:flex; justify-content:flex-end; gap:9px;')}>
+            <button onClick={() => this.closeModal()} style={css('padding:8px 15px; border-radius:8px; border:1px solid #cfd7dc; background:#fff; color:#4a5a64; font-size:12.5px; font-weight:600; cursor:pointer;')}>Avbryt</button>
+            <button autoFocus={!isPrompt} onClick={() => this.submitModal()} style={css('padding:8px 15px; border-radius:8px; border:0; background:' + (m.danger ? '#b23b3b' : '#2f8a6b') + '; color:#fff; font-size:12.5px; font-weight:700; cursor:pointer;')}>{m.okLabel || 'OK'}</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  renderReport() {
+    const R: ReportData = this.reportData()
+    const genDate = new Date().toLocaleDateString('nb-NO', { year: 'numeric', month: 'long', day: 'numeric' })
+    return (
+      <div className="print-report" aria-hidden="true">
+        <div className="pr-head">
+          <h1>{R.title}</h1>
+          <div className="pr-meta">Scenario: <strong>{R.scenario}</strong> · Generert {genDate} · {R.split ? 'Egne vaktlag pr. dagtype' : 'Felles vaktlag for alle dagtyper'}</div>
+        </div>
+        {R.days.map((d: AnyObj) => (
+          <section className="pr-day" key={d.day}>
+            <h2>{d.day}</h2>
+            <div className="pr-kpi">Vaktlinjer: {d.lineCount} · Leger til stede: {d.present} · Natt-bemanning (min kl. 23–06): {d.night}</div>
+            <table className="pr-table">
+              <thead><tr><th>Vaktlinje</th><th>Gruppe</th><th>Kompetanse</th><th>Dekning</th><th>Oppgaver</th></tr></thead>
+              <tbody>
+                {d.lines.map((l: AnyObj, li: number) => (
+                  <tr key={li}><td>{l.name}</td><td>{l.group}</td><td>{l.comp}</td><td>{l.coverage}</td><td>{l.tasks}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            <h3>Sårbarheter ({d.vulns.length})</h3>
+            {d.vulns.length === 0 ? (<div className="pr-none">Ingen sårbarheter flagget.</div>) : (
+              <ul className="pr-vulns">
+                {d.vulns.map((v: AnyObj, vi: number) => (
+                  <li key={vi} className={v.high ? 'pr-high' : ''}><strong>{v.tag}</strong> · {v.line}: {v.text}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+        <div className="pr-foot">Vaktlag på huset — planleggings- og diskusjonsverktøy. Ikke pasientdata.</div>
+      </div>
+    )
+  }
+
   render() {
     const V: AnyObj = this.renderVals()
     return (
-      <div style={css('display:flex; flex-direction:column; height:100vh; min-height:100vh; background:#e7eaec;')}>
+      <Fragment>
+      <div className="app-screen" style={css('display:flex; flex-direction:column; height:100vh; min-height:100vh; background:#e7eaec;')}>
 
         {/* ===== HEADER ===== */}
         <header style={css('flex:0 0 auto; display:flex; align-items:center; gap:14px; padding:11px 18px; background:#122019; color:#f3f7f5; border-bottom:3px solid #2f8a6b;')}>
@@ -725,8 +918,8 @@ export default class App extends Component<Record<string, never>, AnyObj> {
           </div>
 
           <div style={css('display:flex; gap:5px;')}>
-            <button onClick={V.undo} title="Angre" style={css(V.undoStyle)}>↶</button>
-            <button onClick={V.redo} title="Gjenta" style={css(V.redoStyle)}>↷</button>
+            <button onClick={V.undo} title="Angre" aria-label="Angre" style={css(V.undoStyle)}>↶</button>
+            <button onClick={V.redo} title="Gjenta" aria-label="Gjenta" style={css(V.redoStyle)}>↷</button>
           </div>
           <div style={css('display:flex; gap:6px;')}>
             <button onClick={V.toggleLib} title="Vis/skjul oppgavebibliotek" style={css(V.libBtnStyle)}>☰ Oppgaver</button>
@@ -745,6 +938,12 @@ export default class App extends Component<Record<string, never>, AnyObj> {
             </select>
             <button onClick={V.deleteScenario} title="Slett valgt" style={css('padding:7px 9px; border-radius:7px; border:1px solid #57302f; background:transparent; color:#e2a3a1; font-size:12px; cursor:pointer;')}>Slett</button>
             <button onClick={V.resetDefaults} title="Nullstill til standard" style={css('padding:7px 9px; border-radius:7px; border:1px solid #2c4239; background:transparent; color:#9bb3a8; font-size:12px; cursor:pointer;')}>Nullstill</button>
+          </div>
+
+          <div style={css('display:flex; align-items:center; gap:6px; padding-left:8px; border-left:1px solid #24382f;')}>
+            <button onClick={() => this.exportWork()} title="Last ned alt arbeid som fil (backup / deling / flytt mellom maskiner)" aria-label="Eksporter arbeid til fil" style={css('padding:7px 10px; border-radius:7px; border:1px solid #2c4239; background:transparent; color:#bfe6d5; font-size:12px; cursor:pointer;')}>⤓ Eksporter</button>
+            <button onClick={() => this.triggerImport()} title="Hent arbeid fra en tidligere eksportert fil" aria-label="Importer arbeid fra fil" style={css('padding:7px 10px; border-radius:7px; border:1px solid #2c4239; background:transparent; color:#bfe6d5; font-size:12px; cursor:pointer;')}>⤒ Importer</button>
+            <button onClick={() => this.printReport()} title="Skriv ut / lagre som PDF (samlet rapport)" aria-label="Skriv ut rapport som PDF" style={css('padding:7px 10px; border-radius:7px; border:0; background:#2f8a6b; color:#fff; font-weight:600; font-size:12px; cursor:pointer;')}>🖨 Rapport</button>
           </div>
         </header>
 
@@ -767,8 +966,9 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                       {cat.tasks.map((task: AnyObj) => (
                         <div key={task.id} style={css(task.chipStyle)}>
                           <span draggable onDragStart={task.onDragStart} title="Dra til en vaktlinje" style={css('display:flex; align-items:center; gap:8px; flex:1 1 auto; cursor:grab; min-width:0;')}>
-                            <span style={css(task.dotStyle)} />
+                            <span title={task.crit ? 'Kritisk oppgave' : 'Oppgave'} style={css(task.dotStyle)} />
                             <span style={css('flex:1 1 auto; min-width:0;')}>{task.label}</span>
+                            {task.crit && (<span aria-label="kritisk oppgave" title="Kritisk oppgave" style={css('flex:0 0 auto; font-weight:800; color:#b23b3b; font-size:12px; line-height:1;')}>!</span>)}
                           </span>
                           <span style={css(task.countStyle)} title="Antall vaktlinjer med oppgaven">{task.countLabel}</span>
                           <button onClick={task.onRule} title="Krav: minst N til stede hver time (klikk for å endre)" style={css(task.ruleStyle)}>{task.ruleLabel}</button>
@@ -930,16 +1130,20 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                                 <div style={css('display:flex; flex-wrap:wrap; gap:6px;')}>
                                   {line.tasks.map((t: AnyObj) => (
                                     <span key={t.id} draggable onDragStart={t.onDragStart} style={css(t.style)}>
-                                      <span style={css(t.dotStyle)} />{t.label}
-                                      <button onClick={t.remove} style={css('margin-left:2px; border:0; background:transparent; color:inherit; opacity:.55; cursor:pointer; font-size:12px; padding:0;')}>×</button>
+                                      <span title={t.crit ? 'Kritisk oppgave' : 'Oppgave'} style={css(t.dotStyle)} />{t.label}{t.crit && (<span aria-label="kritisk oppgave" title="Kritisk oppgave" style={css('font-weight:800; color:#b23b3b; margin-left:1px;')}>!</span>)}
+                                      <button onClick={t.remove} aria-label={'Fjern oppgave ' + t.label} style={css('margin-left:2px; border:0; background:transparent; color:inherit; opacity:.55; cursor:pointer; font-size:12px; padding:0;')}>×</button>
                                     </span>
                                   ))}
                                 </div>
                               )}
                               {line.noTasks && (
-                                <div style={css('color:#a4b0b7; font-size:12px; font-style:italic; padding:6px 2px;')}>Slipp oppgaver her ({V.activeDayLabel})…</div>
+                                <div style={css('color:#a4b0b7; font-size:12px; font-style:italic; padding:6px 2px;')}>Slipp oppgaver her, eller bruk nedtrekksmenyen under ({V.activeDayLabel})…</div>
                               )}
                             </div>
+                            <select value="" onChange={line.onAssign} aria-label={'Legg til oppgave på ' + line.name} title="Legg til oppgave uten dra-og-slipp (tastaturvennlig)" style={css('margin-top:7px; width:100%; padding:6px 8px; border-radius:7px; border:1px solid #dbe1e5; background:#fff; font-size:11.5px; color:#3a4a54;')}>
+                              <option value="">+ Legg til oppgave…</option>
+                              {line.assignOptions.map((o: AnyObj) => (<option key={o.id} value={o.id}>{(o.critical ? '● ' : '') + o.label}</option>))}
+                            </select>
                           </div>
                         </div>
                       ))}
@@ -1155,8 +1359,8 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                   <div style={css('display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-top:20px;')}>
                     <div style={css('background:#fff; border:1px solid #d8dee2; border-radius:12px; padding:14px 16px;')}>
                       <div style={css('font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#8a97a0; margin-bottom:10px;')}>Sårbarhet per kategori</div>
-                      {V.cmpTags.map((r: AnyObj, i: number) => (
-                        <div key={i} style={css('display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:12px;')}>
+                      {V.cmpTags.map((r: AnyObj) => (
+                        <div key={r.tag} style={css('display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:12px;')}>
                           <span style={css(r.tagStyle)}>{r.tag}</span>
                           <div style={css('flex:1 1 auto;')} />
                           <span style={css("font-family:'IBM Plex Mono',monospace; color:#1f6b57; font-weight:600;")}>A {r.a}</span>
@@ -1265,8 +1469,8 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                 {V.noVuln && (
                   <div style={css('text-align:center; color:#7fa593; font-size:13px; padding:30px 10px;')}>Ingen sårbarheter oppdaget i dette oppsettet.</div>
                 )}
-                {V.vulnerabilities.map((v: AnyObj, i: number) => (
-                  <div key={i} style={css(v.cardStyle)}>
+                {V.vulnerabilities.map((v: AnyObj) => (
+                  <div key={v.tag + '|' + v.line + '|' + v.text} style={css(v.cardStyle)}>
                     <div style={css('display:flex; align-items:center; gap:7px; margin-bottom:3px;')}>
                       <span style={css(v.tagStyle)}>{v.tag}</span>
                       <span style={css('font-weight:700; font-size:12px; color:#2a3742;')}>{v.line}</span>
@@ -1295,7 +1499,13 @@ export default class App extends Component<Record<string, never>, AnyObj> {
         {V.hasToast && (
           <div style={css('position:fixed; bottom:26px; left:50%; transform:translateX(-50%); background:#122019; color:#eaf3ef; padding:10px 20px; border-radius:10px; font-size:13px; font-weight:600; box-shadow:0 8px 26px rgba(10,24,18,.32); border:1px solid #2f8a6b; z-index:50; animation:vk-toast .18s ease;')}>{V.toast}</div>
         )}
+
+        <input ref={(el: AnyObj) => { this.fileInput = el }} type="file" accept="application/json,.json" onChange={(e: AnyObj) => this.onImportFile(e)} style={css('display:none;')} />
       </div>
+
+      {this.renderReport()}
+      {this.renderModal()}
+      </Fragment>
     )
   }
 }
