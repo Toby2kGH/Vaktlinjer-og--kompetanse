@@ -29,10 +29,11 @@ Ingen server, innlogging eller pasientdata.
   LiS1 alene om kritisk oppgave, manglende backup, manglende dekning). Reglene
   kan skrus av/på og justeres, og lagres med scenariet.
 - **Utgangspunkt** — innebygde maler som kan hentes fra verktøylinjen og erstatter
-  gjeldende oppsett (kan angres): *Standard (dagens skisse)* og *Justert 1B (rapport
-  mai 2026)* — sistnevnte modellerer et felles AMM + generell indremedisin-vaktlag,
-  der døgnkontinuerlige vaktlag er delt i to tilstedeværelses-segmenter (dag 08–20 +
-  natt 19–09) på både hverdag og helg.
+  gjeldende oppsett (kan angres): *Utgangspunkt 1* (dagens skisse) og *Utgangspunkt 2*
+  — sistnevnte modellerer et felles AMM + generell indremedisin-vaktlag, der
+  døgnkontinuerlige vaktlag er delt i to tilstedeværelses-segmenter (dag 08–20 + natt
+  19–09) på både hverdag og helg. Definisjonene ligger i `src/App.tsx`
+  (`defaultLines()` / `justert1bLines()`) og kan endres og redeployes.
 - Angre/gjenta, navngitte scenarier, og lagring i nettleseren.
 
 ## Kjøre lokalt

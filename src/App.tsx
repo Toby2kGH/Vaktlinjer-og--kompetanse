@@ -475,8 +475,8 @@ export default class App extends Component<Record<string, never>, AnyObj> {
   }
   presetDefs(): AnyObj[] {
     return [
-      { key: 'standard', label: 'Standard (dagens skisse)', lines: this.defaultLines(), groups: this.DEFAULT_GROUPS() },
-      { key: 'justert1b', label: 'Justert 1B (rapport mai 2026)', lines: this.justert1bLines(), groups: this.JUSTERT1B_GROUPS() },
+      { key: 'standard', label: 'Utgangspunkt 1', lines: this.defaultLines(), groups: this.DEFAULT_GROUPS() },
+      { key: 'justert1b', label: 'Utgangspunkt 2', lines: this.justert1bLines(), groups: this.JUSTERT1B_GROUPS() },
     ]
   }
   loadPreset(key: AnyObj) {
