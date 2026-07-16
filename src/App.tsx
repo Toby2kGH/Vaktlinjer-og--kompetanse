@@ -431,6 +431,67 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     return { title: 'Vaktlag på huset', scenario: (S.nameInput || '').trim() || 'Uten navn', split: S.splitDays, days }
   }
 
+  // ===== Utgangspunkt (built-in presets to load) =====
+  JUSTERT1B_GROUPS() { return ['AMM + generell indremedisin', 'Indremedisin', 'Kirurgi', 'Ortopedi', 'Nevrologi', 'Medisinske bakvakter'] }
+  // Utgangspunkt 2: "Justert 1B" fra prosjektrapporten (felles AMM + generell
+  // indremedisin-vaktlag), med detaljer fra 1b i løsningsmodell-vedlegget.
+  // Døgnkontinuerlige vaktlag er delt i to tilstedeværelses-segmenter
+  // (dag 08–20 + natt 19–09), like på hverdag og helg.
+  justert1bLines(): AnyObj[] {
+    const H = (r: AnyObj) => this.hstate(r)
+    const DAG = [[8, 20, 1]]                       // tilstede 08–20
+    const NATT = [[19, 24, 1], [0, 9, 1]]          // tilstede 19–09 (neste døgn)
+    const HJEMME_NATT = [[21, 24, 2], [0, 8, 2]]   // hjemmevakt 21–08
+    return [
+      // Felles AMM + generell indremedisin — døgnkontinuerlig, delt i to
+      { id: 'j_amm_dag', group: 'AMM + generell indremedisin', name: 'AMM/Genmed – Mottak dag', opBound: false, levels: [{ lvl: 'OL', fag: 'AMM / genmed' }, { lvl: 'LiS23', fag: 'Indremedisin' }], hours: H(DAG), tasks: ['innkomst', 'sortering', 'koord', 'triage', 'ustabil', 'uklar'] },
+      { id: 'j_amm_natt', group: 'AMM + generell indremedisin', name: 'AMM/Genmed – Mottak natt', opBound: false, levels: [{ lvl: 'LiS23', fag: 'AMM' }, { lvl: 'LiS23', fag: 'Indremedisin' }], hours: H(NATT), tasks: ['innkomst', 'nattleder', 'ustabil'] },
+      { id: 'j_amm_bv', group: 'AMM + generell indremedisin', name: 'AMM – Bakvakt (OL)', opBound: false, levels: [{ lvl: 'OL', fag: 'AMM' }], hours: H(HJEMME_NATT), tasks: ['suplis'] },
+      { id: 'j_ft1', group: 'AMM + generell indremedisin', name: 'AMM – Fast track-rom 1', opBound: false, levels: [{ lvl: 'OL', fag: 'AMM' }], hours: H([[10, 18, 1]]), tasks: ['ft1'] },
+      { id: 'j_ft2', group: 'AMM + generell indremedisin', name: 'AMM – Fast track-rom 2', opBound: false, levels: [{ lvl: 'LiS23', fag: 'AMM' }], hours: H([[10, 18, 1]]), tasks: ['ft2'] },
+      { id: 'j_skade', group: 'AMM + generell indremedisin', name: 'AMM – Skadestue', opBound: false, levels: [{ lvl: 'LiS23', fag: 'Ortopedi (rotasjon)' }], hours: H([[11, 21, 1]]), tasks: ['skadestue', 'supskade'] },
+      { id: 'j_avkl', group: 'AMM + generell indremedisin', name: 'AMM – Avklaring / Akutt24', opBound: false, levels: [{ lvl: 'OL', fag: 'AMM' }], hours: H([[10, 21, 1]]), tasks: ['avklaring', 'akutt24'] },
+      { id: 'j_aks', group: 'AMM + generell indremedisin', name: 'AKS – definerte forløp', opBound: false, levels: [{ lvl: 'AKS', fag: 'DVT / FCF' }], hours: H([[8, 20, 1]]), tasks: ['dvt'] },
+      // Indremedisin
+      { id: 'j_med_kveld', group: 'Indremedisin', name: 'Indremedisin – LiS2/3 innkomst kveld', opBound: false, levels: [{ lvl: 'LiS23', fag: 'Indremedisin' }], hours: H([[15, 21, 1]]), tasks: ['innkomst'] },
+      { id: 'j_lis1_natt', group: 'Indremedisin', name: 'LiS1 – medisinsk team (natt)', opBound: false, levels: [{ lvl: 'LiS1', fag: 'Indremedisin' }], hours: H(NATT), tasks: ['innkomst'] },
+      // Kirurgi — tilgjengelig i huset, ikke bundet i mottak; delt i to
+      { id: 'j_kir_dag', group: 'Kirurgi', name: 'Kirurgi – Mottak dag', opBound: true, levels: [{ lvl: 'LiS23', fag: 'Gastrokirurgi' }], hours: H(DAG), tasks: ['kirurgvurd', 'innkomst'] },
+      { id: 'j_kir_natt', group: 'Kirurgi', name: 'Kirurgi – Tilgjengelig natt', opBound: true, levels: [{ lvl: 'LiS23', fag: 'Gastrokirurgi' }], hours: H(NATT), tasks: ['kirurgvurd'] },
+      { id: 'j_skb', group: 'Kirurgi', name: 'SKB (bakvakt)', opBound: false, levels: [{ lvl: 'OL', fag: 'Bløtdelskirurgi' }], hours: H([[16, 23, 2]]), tasks: [] },
+      // Ortopedi — tilgjengelig i huset; delt i to; LiS1 beholder skadestue-rolle
+      { id: 'j_ort_dag', group: 'Ortopedi', name: 'Ortopedi – Mottak dag', opBound: true, levels: [{ lvl: 'LiS23', fag: 'Ortopedi' }], hours: H(DAG), tasks: ['innkomst'] },
+      { id: 'j_ort_natt', group: 'Ortopedi', name: 'Ortopedi – Tilgjengelig natt', opBound: true, levels: [{ lvl: 'LiS23', fag: 'Ortopedi' }], hours: H(NATT), tasks: [] },
+      { id: 'j_ort_lis1', group: 'Ortopedi', name: 'Ortopedi – Skade LiS1 (dag)', opBound: false, levels: [{ lvl: 'LiS1', fag: 'Ortopedi' }], hours: H([[8, 17, 1]]), tasks: ['skadestue'] },
+      // Nevrologi — fagspesifikk som i dag (slagforløp utenfor AMM i denne modellen)
+      { id: 'j_nev', group: 'Nevrologi', name: 'Nevrologi – Vaktlege', opBound: false, levels: [{ lvl: 'LiS23', fag: 'Nevrologi' }], hours: H([[8, 21, 1], [21, 24, 2], [0, 8, 2]]), tasks: ['slag'] },
+      // Medisinske bakvakter — som i dag (tilstede dag, hjemmevakt natt)
+      { id: 'j_b1', group: 'Medisinske bakvakter', name: 'Hjerte', opBound: false, levels: [{ lvl: 'OL', fag: 'Kardiologi' }], hours: H([[7, 19, 1], [19, 24, 2], [0, 7, 2]]), tasks: [] },
+      { id: 'j_b2', group: 'Medisinske bakvakter', name: 'Nyre', opBound: false, levels: [{ lvl: 'OL', fag: 'Nefrologi' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+      { id: 'j_b3', group: 'Medisinske bakvakter', name: 'Infeksjon', opBound: false, levels: [{ lvl: 'OL', fag: 'Infeksjon' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+      { id: 'j_b4', group: 'Medisinske bakvakter', name: 'Lunge', opBound: false, levels: [{ lvl: 'OL', fag: 'Lunge' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+      { id: 'j_b5', group: 'Medisinske bakvakter', name: 'Gastro', opBound: false, levels: [{ lvl: 'OL', fag: 'Gastromedisin' }], hours: H([[8, 19, 1], [19, 24, 2], [0, 8, 2]]), tasks: [] },
+    ]
+  }
+  presetDefs(): AnyObj[] {
+    return [
+      { key: 'standard', label: 'Standard (dagens skisse)', lines: this.defaultLines(), groups: this.DEFAULT_GROUPS() },
+      { key: 'justert1b', label: 'Justert 1B (rapport mai 2026)', lines: this.justert1bLines(), groups: this.JUSTERT1B_GROUPS() },
+    ]
+  }
+  loadPreset(key: AnyObj) {
+    const p = this.presetDefs().find(x => x.key === key)
+    if (!p) return
+    const dayTypes = ['Hverdag', 'Helg']
+    this.commit({
+      lines: this.normalizeAll(p.lines, dayTypes), groups: p.groups.slice(),
+      dayTypes, activeDay: 'Hverdag', splitDays: false, categories: this.CATS.slice(),
+      customTasks: [], taskRules: {}, taskOverrides: {}, ruleConfig: this.defaultRuleConfig(),
+      compFilter: 'alle', cmpGroup: 'alle', cmpComp: 'alle', nameInput: p.label,
+    })
+    this.flash('Hentet utgangspunkt: ' + p.label)
+  }
+
   labelRanges(hours: AnyObj, pred: AnyObj) { const out: AnyObj[] = []; let s: AnyObj = null; for (let h = 0; h <= 24; h++) { const on = h < 24 && pred(hours[h]); if (on && s === null) s = h; if (!on && s !== null) { out.push(s + '–' + h); s = null } } return out.length ? out.join(', ') : '' }
   presentByHour(lines: AnyObj) { const a = new Array(24).fill(0); lines.forEach((l: AnyObj) => l.hours.forEach((v: AnyObj, h: AnyObj) => { if (v === 1) a[h]++ })); return a }
   homeByHour(lines: AnyObj) { const a = new Array(24).fill(0); lines.forEach((l: AnyObj) => l.hours.forEach((v: AnyObj, h: AnyObj) => { if (v === 2) a[h]++ })); return a }
@@ -769,6 +830,8 @@ export default class App extends Component<Record<string, never>, AnyObj> {
       nameInput: S.nameInput, onNameInput: (e: AnyObj) => this.setState({ nameInput: e.target.value }), saveScenario: () => this.saveScenario(),
       scenarioNames: names, selName: S.selName, onSelScenario: (e: AnyObj) => { const v = e.target.value; this.setState({ selName: v }); if (v) this.loadScenario(v) },
       deleteScenario: () => this.deleteScenario(), resetDefaults: () => this.resetDefaults(),
+      presetOptions: this.presetDefs().map((p: AnyObj) => ({ key: p.key, label: p.label })),
+      onLoadPreset: (e: AnyObj) => { const v = e.target.value; if (v) { this.loadPreset(v); e.target.value = '' } },
 
       search: S.search, onSearch: (e: AnyObj) => this.setState({ search: e.target.value }), libraryCats,
       customLabel: S.customLabel, onCustomLabel: (e: AnyObj) => this.setState({ customLabel: e.target.value }),
@@ -927,6 +990,14 @@ export default class App extends Component<Record<string, never>, AnyObj> {
           </div>
 
           <div style={css('flex:1 1 auto;')} />
+
+          <div style={css('display:flex; align-items:center; gap:7px;')}>
+            <span style={css("font-size:10.5px; color:#9bb3a8; font-family:'IBM Plex Mono',monospace;")}>UTGANGSPUNKT</span>
+            <select value="" onChange={V.onLoadPreset} title="Hent et innebygd utgangspunkt (erstatter gjeldende oppsett — kan angres)" style={css('padding:7px 8px; border-radius:7px; border:1px solid #2c4239; background:#0b1712; color:#f3f7f5; font-size:12px; max-width:180px;')}>
+              <option value="">Hent utgangspunkt…</option>
+              {V.presetOptions.map((p: AnyObj) => (<option key={p.key} value={p.key}>{p.label}</option>))}
+            </select>
+          </div>
 
           <div style={css('display:flex; align-items:center; gap:7px;')}>
             <span style={css("font-size:10.5px; color:#9bb3a8; font-family:'IBM Plex Mono',monospace;")}>SCENARIO</span>
