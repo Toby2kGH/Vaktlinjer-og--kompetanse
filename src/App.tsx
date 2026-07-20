@@ -136,6 +136,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
 
   state: AnyObj = {
     view: 'tavle', groupBy: 'gruppe', compFilter: 'alle', tlMode: 'linjer',
+    compactLines: false,
     search: '', nameInput: '', selName: '', libOpen: true, vulnOpen: true,
     dayTypes: ['Hverdag', 'Helg'], activeDay: 'Hverdag', splitDays: false,
     categories: this.CATS.slice(),
@@ -636,6 +637,8 @@ export default class App extends Component<Record<string, never>, AnyObj> {
         typeLabel: ti.label, typeStyle: "font-size:10px; color:" + ti.col + "; font-family:'IBM Plex Mono',monospace;",
         dayChips: S.splitDays ? this.state.dayTypes.map((dt: AnyObj) => { const src = this.state.lines.find((x: AnyObj) => x.id === l.id); const on = !src.inDays || src.inDays[dt] !== false; return { label: dt, toggle: () => this.toggleLineDay(l.id, dt), title: on ? 'Linjen finnes på ' + dt + ' — klikk for å fjerne' : 'Linjen finnes ikke på ' + dt + ' — klikk for å legge til', style: 'padding:2px 8px; border-radius:10px; font-size:9.5px; font-weight:700; cursor:pointer; border:1px solid ' + (on ? '#2f8a6b' : '#d7dde1') + '; background:' + (on ? '#e6f2ec' : '#f7f9fa') + '; color:' + (on ? '#1f6b57' : '#9aa6ad') + (on ? '' : '; text-decoration:line-through') + ';' } }) : [],
         cardStyle: 'display:flex; align-items:stretch; padding:13px 15px; background:#fff; border:1px solid #dde3e6; border-radius:11px; box-shadow:0 1px 2px rgba(20,40,30,.04); border-left:4px solid ' + (lv.length ? '#d98b4a' : color) + '; position:relative;',
+        compactStyle: 'display:flex; align-items:center; gap:11px; padding:7px 12px; background:#fff; border:1px solid #dde3e6; border-radius:9px; box-shadow:0 1px 2px rgba(20,40,30,.04); border-left:4px solid ' + (lv.length ? '#d98b4a' : color) + '; position:relative;',
+        dotStyle: 'flex:0 0 auto; width:10px; height:10px; border-radius:3px; background:' + b.maxL.bg + ';',
         levels: l.levels.map((x: AnyObj, i: AnyObj) => { const LV = this.LEVELS[x.lvl] || this.LEVELS.LiS1; return { lvl: x.lvl, lvlLabel: LV.label, fag: x.fag || '', selStyle: 'appearance:none; -webkit-appearance:none; border:0; border-radius:20px; padding:3px 8px; font-size:11px; font-weight:600; cursor:pointer; background:' + LV.bg + '; color:' + LV.fg + ';', onSet: (e: AnyObj) => this.setLevel(l.id, i, e.target.value), onFag: (e: AnyObj) => this.setFag(l.id, i, e.target.value), remove: () => this.removeLevel(l.id, i) } }),
         addLevel: () => this.addLevel(l.id),
         cells, coverageText: coverageText(l),
@@ -684,6 +687,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
       name: l.name, rowStyle: 'display:grid; grid-template-columns:238px repeat(24, 1fr); border-top:1px solid #edf1f3; min-height:' + rowH + 'px;' + (lv.length ? ' background:#fdf7f2;' : ''),
       levels: l.levels.map((x: AnyObj) => ({ label: levelLabel(x), smallStyle: levelChip(x.lvl, ' padding:1px 7px; font-size:10px;') })),
       hasVuln: lv.length > 0, vulnTitle: lv.map((v: AnyObj) => v.text).join('\n'), hasTasks: l.tasks.length > 0, taskSummary: summ, cells,
+      dotStyle: 'flex:0 0 auto; width:9px; height:9px; border-radius:2px; background:' + b.maxL.bg + ';',
       onDrop: (e: AnyObj) => { e.preventDefault(); const d = this.dragged; if (!d) return; if (d.type === 'task') this.assign(l.id, d.taskId); else if (d.type === 'move') this.moveTask(d.taskId, d.from, l.id); this.dragged = null },
     } }
 
@@ -842,6 +846,8 @@ export default class App extends Component<Record<string, never>, AnyObj> {
 
       groupByGruppe: () => this.set({ groupBy: 'gruppe' }), groupByKomp: () => this.set({ groupBy: 'kompetanse' }),
       gbGruppeStyle: seg(S.groupBy === 'gruppe'), gbKompStyle: seg(S.groupBy === 'kompetanse'),
+      compactOn: S.compactLines, toggleCompact: () => this.set({ compactLines: !S.compactLines }),
+      compactFullStyle: seg(!S.compactLines), compactSlimStyle: seg(S.compactLines),
       compFilter: S.compFilter, onCompFilter: (e: AnyObj) => this.set({ compFilter: e.target.value }),
       showGroupAdd: S.groupBy === 'gruppe',
       kpis, boardGroups, groupOptions: S.groups, addGroup: () => this.addGroup(), dragOver: (e: AnyObj) => e.preventDefault(),
@@ -1094,6 +1100,13 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                       <option value="ANDRE">Annet helsepersonell (alle)</option>
                     </select>
                   </div>
+                  <div style={css('display:flex; align-items:center; gap:7px;')}>
+                    <span style={css('font-size:11px; color:#7c8a93; font-weight:600;')}>Visning</span>
+                    <div style={css('display:flex; gap:2px; background:#dde3e6; padding:2px; border-radius:7px;')}>
+                      <button onClick={V.compactOn ? V.toggleCompact : undefined} title="Full visning — vis kompetanse, oppgaver og dekning" style={css(V.compactFullStyle)}>Full</button>
+                      <button onClick={V.compactOn ? undefined : V.toggleCompact} title="Kompakt — vis bare navn og farge pr. vaktlinje" style={css(V.compactSlimStyle)}>Kompakt</button>
+                    </div>
+                  </div>
                   <div style={css('flex:1 1 auto;')} />
                   {V.showGroupAdd && (
                     <button onClick={V.addGroup} style={css('padding:8px 13px; border-radius:8px; border:1px solid #b7c0c6; background:#fff; color:#4a5b66; font-weight:600; font-size:12px; cursor:pointer;')}>+ Ny gruppe</button>
@@ -1140,7 +1153,23 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                     </div>
 
                     <div style={css('display:flex; flex-direction:column; gap:10px;')}>
-                      {grp.lines.map((line: AnyObj) => (
+                      {grp.lines.map((line: AnyObj) => V.compactOn ? (
+                        <div key={line.id} onDrop={line.onDrop} onDragOver={V.dragOver} style={css(line.compactStyle)} title={line.coverageText}>
+                          <span style={css(line.dotStyle)} />
+                          <input value={line.name} onChange={line.onName} style={css('flex:1 1 auto; min-width:0; font-weight:700; font-size:13px; color:#16202b; border:0; background:transparent; padding:2px 0;')} />
+                          {line.badges.map((b: AnyObj, bi: number) => (<span key={bi} style={css(b.style)}>{b.label}</span>))}
+                          <div style={css('flex:0 0 168px; display:flex; gap:1px; height:13px; border-radius:3px; overflow:hidden;')}>
+                            {line.cells.map((c: AnyObj, ci: number) => (
+                              <div key={ci} onClick={c.cycle} title={c.title} style={css(c.miniStyle)} />
+                            ))}
+                          </div>
+                          <div title={line.hoursTitle} style={css('flex:0 0 auto; display:flex; align-items:baseline; gap:3px; padding:2px 7px; border-radius:6px; background:#eef4f1; border:1px solid #d8e6df;')}>
+                            <span style={css("font-size:11px; font-weight:700; color:#1f6b57; line-height:1; font-family:'IBM Plex Mono',monospace;")}>{line.hoursTotal}</span>
+                            <span style={css('font-size:8px; color:#7c8a93;')}>t</span>
+                          </div>
+                          <button onClick={line.remove} title={'Fjern vaktlinjen «' + line.name + '»'} style={css('flex:0 0 auto; border:0; background:transparent; color:#c1a3a1; cursor:pointer; font-size:14px; line-height:1; padding:0 2px;')}>×</button>
+                        </div>
+                      ) : (
                         <div key={line.id} onDrop={line.onDrop} onDragOver={V.dragOver} style={css(line.cardStyle)}>
                           <div style={css('flex:0 0 264px; padding-right:14px; border-right:1px solid #e6eaed;')}>
                             <button onClick={line.remove} title={'Fjern vaktlinjen «' + line.name + '»'} style={css('position:absolute; top:8px; right:8px; display:flex; align-items:center; gap:4px; padding:3px 8px; border-radius:6px; border:1px solid #e2c4c3; background:#fbeeee; color:#b23b3b; font-size:10.5px; font-weight:600; line-height:1; cursor:pointer;')}>× vaktlinje</button>
@@ -1244,6 +1273,15 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                       </div>
                     </div>
                   )}
+                  {V.isTlLinjer && (
+                    <div style={css('display:flex; align-items:center; gap:7px;')}>
+                      <span style={css('font-size:11px; color:#7c8a93; font-weight:600;')}>Rader</span>
+                      <div style={css('display:flex; gap:2px; background:#dde3e6; padding:2px; border-radius:7px;')}>
+                        <button onClick={V.compactOn ? V.toggleCompact : undefined} title="Full visning — vis kompetanse og oppgaver pr. rad" style={css(V.compactFullStyle)}>Full</button>
+                        <button onClick={V.compactOn ? undefined : V.toggleCompact} title="Kompakt — vis bare navn og farge pr. vaktlinje" style={css(V.compactSlimStyle)}>Kompakt</button>
+                      </div>
+                    </div>
+                  )}
                   <div style={css('flex:1 1 auto;')} />
                   <div style={css('font-size:12px; color:#8a97a0;')}>{V.tlHint}</div>
                 </div>
@@ -1265,15 +1303,18 @@ export default class App extends Component<Record<string, never>, AnyObj> {
                           <div key={line.id} style={css(line.rowStyle)}>
                             <div onDrop={line.onDrop} onDragOver={V.dragOver} style={css('padding:6px 10px; border-right:1px solid #e6eaed; min-width:0;')}>
                               <div style={css('display:flex; align-items:center; gap:6px;')}>
+                                {V.compactOn && (<span style={css(line.dotStyle)} />)}
                                 <span style={css('font-weight:600; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;')}>{line.name}</span>
                                 {line.hasVuln && (
                                   <span title={line.vulnTitle} style={css('flex:0 0 auto; color:#b23b3b; font-size:12px;')}>▲</span>
                                 )}
                               </div>
-                              <div style={css('display:flex; flex-wrap:wrap; gap:3px; margin-top:4px;')}>
-                                {line.levels.map((lv: AnyObj, li: number) => (<span key={li} style={css(lv.smallStyle)}>{lv.label}</span>))}
-                              </div>
-                              {line.hasTasks && (
+                              {!V.compactOn && (
+                                <div style={css('display:flex; flex-wrap:wrap; gap:3px; margin-top:4px;')}>
+                                  {line.levels.map((lv: AnyObj, li: number) => (<span key={li} style={css(lv.smallStyle)}>{lv.label}</span>))}
+                                </div>
+                              )}
+                              {!V.compactOn && line.hasTasks && (
                                 <div style={css("font-size:10px; color:#7c8a93; margin-top:4px; line-height:1.4; font-family:'IBM Plex Mono',monospace;")}>{line.taskSummary}</div>
                               )}
                             </div>

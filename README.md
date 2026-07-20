@@ -34,6 +34,9 @@ Ingen server, innlogging eller pasientdata.
   døgnkontinuerlige vaktlag er delt i to tilstedeværelses-segmenter (dag 08–20 + natt
   19–09) på både hverdag og helg. Definisjonene ligger i `src/App.tsx`
   (`defaultLines()` / `justert1bLines()`) og kan endres og redeployes.
+- **Kompakt visning** — valg i både Tavle og Tidslinje (Full / Kompakt) som
+  komprimerer hver vaktlinje til bare navn + farge og skjuler kompetanse, oppgaver
+  og dekningstekst under. Nyttig for oversikt over mange linjer på prosjektor.
 - Angre/gjenta, navngitte scenarier, og lagring i nettleseren.
 
 ## Kjøre lokalt
