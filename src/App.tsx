@@ -143,7 +143,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     lines: this.normalizeAll(this.defaultLines(), ['Hverdag', 'Helg']), groups: this.DEFAULT_GROUPS(), customTasks: [], taskRules: {}, taskOverrides: {},
     customLabel: '', customCrit: false, customCat: 'Faglig / kritisk',
     cmpA: '', cmpB: '', toast: '', ruleConfig: this.defaultRuleConfig(), scenarios: {},
-    modal: null,
+    modal: null, printing: false,
   }
   KEY = 'vaktlag_scenarios_v3'
 
@@ -403,33 +403,107 @@ export default class App extends Component<Record<string, never>, AnyObj> {
     this.setState(next, () => this.persist())
     this.flash('Importert fra fil')
   }
-  printReport() { window.print() }
+  printReport() {
+    // The report is expensive to build (every scenario × day type × 24h grids), so it is
+    // only rendered while `printing` is true — never during normal editing. Reset once the
+    // print dialog closes (afterprint), with a timeout fallback for browsers that don't fire it.
+    this.setState({ printing: true }, () => {
+      const done = () => { window.removeEventListener('afterprint', done); this.setState({ printing: false }) }
+      window.addEventListener('afterprint', done)
+      window.print()
+      setTimeout(done, 1500)
+    })
+  }
   coverageOf(l: AnyObj) { const pres = this.labelRanges(l.hours, (v: AnyObj) => v === 1); const home = this.labelRanges(l.hours, (v: AnyObj) => v === 2); const parts: AnyObj[] = []; if (pres) parts.push('Til stede kl. ' + pres); if (home) parts.push('hjemmevakt kl. ' + home); return parts.length ? parts.join(' · ') : 'Ingen dekning' }
-  reportData(): ReportData {
+  scnCurrent(): AnyObj {
     const S = this.state
-    const tm = this.taskMap()
-    const days = S.dayTypes.map((dt: AnyObj) => {
-      const lines = this.resolveDay(S.lines, dt, S.splitDays)
+    return { lines: S.lines, groups: S.groups, customTasks: S.customTasks, taskRules: S.taskRules, taskOverrides: S.taskOverrides, ruleConfig: S.ruleConfig, dayTypes: S.dayTypes, splitDays: S.splitDays, categories: S.categories }
+  }
+  reportScenario(name: AnyObj, scn: AnyObj): AnyObj {
+    const dts = scn.dayTypes && scn.dayTypes.length ? scn.dayTypes : ['Hverdag', 'Helg']
+    const tm = this.taskMapFrom(scn.customTasks, scn.taskOverrides)
+    const rc = scn.ruleConfig || this.defaultRuleConfig()
+    const rules = scn.taskRules || {}
+    const allNorm = this.normalizeAll(scn.lines, dts)
+    const days = dts.map((dt: AnyObj) => {
+      const lines = this.resolveDay(allNorm, dt, !!scn.splitDays)
       const legeLines = lines.filter((l: AnyObj) => this.isLege(l))
       const pres = this.presentByHour(legeLines)
+      const home = this.homeByHour(legeLines)
       const nightSet = [23, 0, 1, 2, 3, 4, 5, 6]
-      const vulns = this.computeVulns(lines, tm, S.taskRules, S.ruleConfig)
+      const vulns = this.computeVulns(lines, tm, rules, rc)
       const rows = lines.map((l: AnyObj) => ({
         name: l.name, group: l.group,
         comp: l.levels.map((x: AnyObj) => (this.LEVELS[x.lvl] ? this.LEVELS[x.lvl].label : x.lvl) + (x.fag ? ' (' + x.fag + ')' : '')).join(', '),
         coverage: this.coverageOf(l),
         tasks: l.tasks.map((id: AnyObj) => tm[id] ? tm[id].label : id).join(', ') || '—',
+        // Timeline (Vaktlinjer): per-hour glyph — T = til stede, H = hjemmevakt, blank = ikke dekket.
+        cells: l.hours.map((st: AnyObj) => ({ g: st === 1 ? 'T' : (st === 2 ? 'H' : ''), st })),
       }))
+      // Timeline (Oppgaver): one row per assigned task, per-hour count of present covering lines.
+      const assigned: AnyObj = {}; lines.forEach((l: AnyObj) => l.tasks.forEach((t: AnyObj) => assigned[t] = true))
+      const taskGrid = Object.keys(assigned).map((id: AnyObj) => {
+        const t = tm[id]; if (!t) return null
+        const min = rules[id] ? rules[id].min : 0
+        const cells = Array.from({ length: 24 }, (_, h) => {
+          const c = lines.filter((l: AnyObj) => l.tasks.includes(id) && l.hours[h] === 1).length
+          return { c, under: !!(min && c < min), label: c > 0 ? String(c) : '·' }
+        })
+        return { label: t.label, critical: !!t.critical, min: min ? '≥' + min : '', cells }
+      }).filter(Boolean)
       return {
         day: dt,
         present: (lines.length ? Math.min.apply(null, pres) + '–' + Math.max.apply(null, pres) : '0'),
         night: (lines.length ? String(Math.min.apply(null, nightSet.map(h => pres[h]))) : '0'),
         lineCount: lines.length,
         lines: rows,
+        totalsPresent: pres.map((v: AnyObj) => String(v)),
+        totalsHome: home.map((v: AnyObj) => (v ? String(v) : '·')),
+        taskGrid,
         vulns: vulns.map((v: AnyObj) => ({ line: v.line, tag: v.tag, text: v.text, high: v.sev >= 2 })),
       }
     })
-    return { title: 'Vaktlag på huset', scenario: (S.nameInput || '').trim() || 'Uten navn', split: S.splitDays, days }
+    // Oppgavebibliotek (task register) for this scenario, usage counted on the primary day.
+    const cats = (scn.categories && scn.categories.length) ? scn.categories : this.CATS.slice()
+    const effTasks = this.effectiveTasks(scn.customTasks, scn.taskOverrides)
+    const primaryDay = dts.includes(this.state.activeDay) ? this.state.activeDay : dts[0]
+    const primary = this.resolveDay(allNorm, primaryDay, !!scn.splitDays)
+    const usage = (id: AnyObj) => primary.filter((l: AnyObj) => l.tasks.includes(id)).length
+    const library = cats.map((cn: AnyObj) => ({
+      cat: cn,
+      tasks: effTasks.filter((t: AnyObj) => t.cat === cn).map((t: AnyObj) => ({ label: t.label, critical: !!t.critical, rule: rules[t.id] ? ('≥' + rules[t.id].min) : '–', usage: usage(t.id) })),
+    })).filter((c: AnyObj) => c.tasks.length)
+    return { name, split: !!scn.splitDays, dayTypes: dts, days, library }
+  }
+  reportData(): ReportData {
+    const S = this.state
+    // All saved scenarios, plus the current (possibly unsaved) working state first.
+    const named = [{ name: 'Nåværende (arbeidsområde)', scn: this.scnCurrent() }]
+      .concat(Object.keys(S.scenarios).map((k: AnyObj) => ({ name: k, scn: S.scenarios[k] })))
+    const scenarios = named.map((x: AnyObj) => this.reportScenario(x.name, x.scn))
+    // Cross-scenario comparison table (one column per scenario).
+    const metricsList = named.map((x: AnyObj) => ({ name: x.name, m: this.metricsFor(x.scn, {}) }))
+    const defs: AnyObj[] = [
+      { label: 'Vaktlinjer', get: (m: AnyObj) => m.lines },
+      { label: 'Tildelte oppgaver', get: (m: AnyObj) => m.tasks },
+      { label: 'Leger til stede (min–maks)', get: (m: AnyObj) => m.min + '–' + m.max },
+      { label: 'Natt-bemanning (min kl. 23–06)', get: (m: AnyObj) => m.nightMin },
+      { label: 'Lege-timer til stede (sum)', get: (m: AnyObj) => m.manH },
+      { label: 'Hjemmevakt-timer (sum)', get: (m: AnyObj) => m.homeH },
+      { label: 'Vakttimer hverdag 17–07 (tariff, hj.vakt ÷4)', get: (m: AnyObj) => m.vaktHverdag },
+      { label: 'Vakttimer helg pr. døgn (tariff, hj.vakt ÷4)', get: (m: AnyObj) => m.vaktHelg },
+      { label: 'Vaktlag med arbeid etter kl. 20', get: (m: AnyObj) => m.after20.length },
+      { label: 'Overlege-timer (sum)', get: (m: AnyObj) => m.olSum },
+      { label: 'LiS2/3-timer (sum)', get: (m: AnyObj) => m.lisSum },
+      { label: 'Kritiske oppgaver uten backup', get: (m: AnyObj) => m.noBackup },
+      { label: 'Sårbarheter totalt', get: (m: AnyObj) => m.vulns },
+      { label: 'Sårbarheter (høy)', get: (m: AnyObj) => m.vulnHigh },
+    ]
+    const compare = {
+      scenarios: metricsList.map((x: AnyObj) => x.name),
+      rows: defs.map((d: AnyObj) => ({ label: d.label, values: metricsList.map((x: AnyObj) => String(d.get(x.m))) })),
+    }
+    return { title: 'Vaktlag på huset', scenarios, compare }
   }
 
   // ===== Utgangspunkt (built-in presets to load) =====
@@ -909,34 +983,101 @@ export default class App extends Component<Record<string, never>, AnyObj> {
   renderReport() {
     const R: ReportData = this.reportData()
     const genDate = new Date().toLocaleDateString('nb-NO', { year: 'numeric', month: 'long', day: 'numeric' })
+    const hours = Array.from({ length: 24 }, (_, h) => h)
     return (
       <div className="print-report" aria-hidden="true">
         <div className="pr-head">
           <h1>{R.title}</h1>
-          <div className="pr-meta">Scenario: <strong>{R.scenario}</strong> · Generert {genDate} · {R.split ? 'Egne vaktlag pr. dagtype' : 'Felles vaktlag for alle dagtyper'}</div>
+          <div className="pr-meta">Generert {genDate} · {R.scenarios.length} scenario(er): {R.scenarios.map((s: AnyObj) => s.name).join(' · ')}</div>
         </div>
-        {R.days.map((d: AnyObj) => (
-          <section className="pr-day" key={d.day}>
-            <h2>{d.day}</h2>
-            <div className="pr-kpi">Vaktlinjer: {d.lineCount} · Leger til stede: {d.present} · Natt-bemanning (min kl. 23–06): {d.night}</div>
-            <table className="pr-table">
-              <thead><tr><th>Vaktlinje</th><th>Gruppe</th><th>Kompetanse</th><th>Dekning</th><th>Oppgaver</th></tr></thead>
-              <tbody>
-                {d.lines.map((l: AnyObj, li: number) => (
-                  <tr key={li}><td>{l.name}</td><td>{l.group}</td><td>{l.comp}</td><td>{l.coverage}</td><td>{l.tasks}</td></tr>
-                ))}
-              </tbody>
-            </table>
-            <h3>Sårbarheter ({d.vulns.length})</h3>
-            {d.vulns.length === 0 ? (<div className="pr-none">Ingen sårbarheter flagget.</div>) : (
-              <ul className="pr-vulns">
-                {d.vulns.map((v: AnyObj, vi: number) => (
-                  <li key={vi} className={v.high ? 'pr-high' : ''}><strong>{v.tag}</strong> · {v.line}: {v.text}</li>
-                ))}
-              </ul>
-            )}
+
+        {R.scenarios.map((s: AnyObj, si: number) => (
+          <section className={'pr-scenario' + (si > 0 ? ' pr-break' : '')} key={s.name + si}>
+            <h2 className="pr-scn-title">{si + 1}. {s.name}</h2>
+            <div className="pr-meta">{s.split ? 'Egne vaktlag pr. dagtype' : 'Felles vaktlag for alle dagtyper'} · Dagtyper: {s.dayTypes.join(', ')}</div>
+
+            {s.days.map((d: AnyObj) => (
+              <div className="pr-day" key={d.day}>
+                <h3>{d.day}</h3>
+                <div className="pr-kpi">Vaktlinjer: {d.lineCount} · Leger til stede: {d.present} · Natt-bemanning (min kl. 23–06): {d.night}</div>
+
+                <h4>Oversikt</h4>
+                <table className="pr-table">
+                  <thead><tr><th>Vaktlinje</th><th>Gruppe</th><th>Kompetanse</th><th>Dekning</th><th>Oppgaver</th></tr></thead>
+                  <tbody>
+                    {d.lines.map((l: AnyObj, li: number) => (
+                      <tr key={li}><td>{l.name}</td><td>{l.group}</td><td>{l.comp}</td><td>{l.coverage}</td><td>{l.tasks}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <h4>Tidslinje — vaktlinjer <span className="pr-legend">(T = til stede · H = hjemmevakt · tom = ikke dekket)</span></h4>
+                <table className="pr-grid">
+                  <thead><tr><th className="pr-grid-name">Vaktlinje / time</th>{hours.map((h) => (<th key={h}>{h}</th>))}</tr></thead>
+                  <tbody>
+                    {d.lines.map((l: AnyObj, li: number) => (
+                      <tr key={li}><td className="pr-grid-name">{l.name}</td>{l.cells.map((c: AnyObj, ci: number) => (<td key={ci} className={'pr-c' + c.st}>{c.g}</td>))}</tr>
+                    ))}
+                    <tr className="pr-grid-tot"><td className="pr-grid-name">Leger til stede</td>{d.totalsPresent.map((v: AnyObj, ci: number) => (<td key={ci}>{v}</td>))}</tr>
+                    <tr className="pr-grid-tot"><td className="pr-grid-name">På hjemmevakt</td>{d.totalsHome.map((v: AnyObj, ci: number) => (<td key={ci}>{v}</td>))}</tr>
+                  </tbody>
+                </table>
+
+                <h4>Tidslinje — oppgavedekning <span className="pr-legend">(tall = antall til stede · ! = under krav)</span></h4>
+                {d.taskGrid.length === 0 ? (<div className="pr-none">Ingen oppgaver tildelt på {d.day}.</div>) : (
+                  <table className="pr-grid">
+                    <thead><tr><th className="pr-grid-name">Oppgave / time</th>{hours.map((h) => (<th key={h}>{h}</th>))}</tr></thead>
+                    <tbody>
+                      {d.taskGrid.map((t: AnyObj, ti: number) => (
+                        <tr key={ti}><td className="pr-grid-name">{t.critical ? '● ' : ''}{t.label}{t.min ? ' (' + t.min + ')' : ''}</td>{t.cells.map((c: AnyObj, ci: number) => (<td key={ci} className={c.under ? 'pr-under' : ''}>{c.label}{c.under ? '!' : ''}</td>))}</tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+
+                <h4>Sårbarheter ({d.vulns.length})</h4>
+                {d.vulns.length === 0 ? (<div className="pr-none">Ingen sårbarheter flagget.</div>) : (
+                  <ul className="pr-vulns">
+                    {d.vulns.map((v: AnyObj, vi: number) => (
+                      <li key={vi} className={v.high ? 'pr-high' : ''}><strong>{v.tag}</strong> · {v.line}: {v.text}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+
+            <div className="pr-day">
+              <h3>Oppgavebibliotek</h3>
+              {s.library.length === 0 ? (<div className="pr-none">Ingen oppgaver i registeret.</div>) : s.library.map((cat: AnyObj, ci: number) => (
+                <div key={ci}>
+                  <h4>{cat.cat}</h4>
+                  <table className="pr-table">
+                    <thead><tr><th>Oppgave</th><th>Kritisk</th><th>Krav</th><th>Bruk</th></tr></thead>
+                    <tbody>
+                      {cat.tasks.map((t: AnyObj, ti: number) => (
+                        <tr key={ti}><td>{t.critical ? '● ' : ''}{t.label}</td><td>{t.critical ? 'Ja' : 'Nei'}</td><td>{t.rule}</td><td>{t.usage ? '×' + t.usage : '0'}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </div>
           </section>
         ))}
+
+        <section className="pr-day pr-break">
+          <h2 className="pr-scn-title">Sammenligning av scenarier</h2>
+          <div className="pr-meta">Nøkkeltall for gjeldende dagtype, én kolonne per scenario. Tariff-vakttimer teller hjemmevakt 1:4.</div>
+          <table className="pr-table pr-compare">
+            <thead><tr><th>Nøkkeltall</th>{R.compare.scenarios.map((n: AnyObj, ci: number) => (<th key={ci}>{n}</th>))}</tr></thead>
+            <tbody>
+              {R.compare.rows.map((row: AnyObj, ri: number) => (
+                <tr key={ri}><td>{row.label}</td>{row.values.map((v: AnyObj, ci: number) => (<td key={ci}>{v}</td>))}</tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
         <div className="pr-foot">Vaktlag på huset — planleggings- og diskusjonsverktøy. Ikke pasientdata.</div>
       </div>
     )
@@ -1615,7 +1756,7 @@ export default class App extends Component<Record<string, never>, AnyObj> {
         <input ref={(el: AnyObj) => { this.fileInput = el }} type="file" accept="application/json,.json" onChange={(e: AnyObj) => this.onImportFile(e)} style={css('display:none;')} />
       </div>
 
-      {this.renderReport()}
+      {this.state.printing && this.renderReport()}
       {this.renderModal()}
       </Fragment>
     )
